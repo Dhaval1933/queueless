@@ -15,6 +15,7 @@ import { waitTimeService, type EstimationSource } from './waitTime.service';
 export interface TicketDetailDto {
   id: string;
   queueId: string;
+  queuePublicCode: string;
   queueName: string;
   queueStatus: string;
   businessId: string;
@@ -74,6 +75,7 @@ export class TicketService extends BaseService {
     return {
       id: String(ticket._id),
       queueId: rawQueueId,
+      queuePublicCode: queue.publicCode,
       queueName: queue.name,
       queueStatus: queue.status,
       businessId: String(bizObj._id),
@@ -147,6 +149,18 @@ export class TicketService extends BaseService {
     });
 
     return this.hydrateTicket(createdTicket);
+  }
+
+  async joinQueueByPublicCode(publicCode: string, customerId: string): Promise<TicketDetailDto> {
+    const queue = this.assertFound(await queueRepository.findByPublicCode(publicCode), 'Queue');
+    if (queue.status !== 'OPEN') {
+      throw new AppError(
+        `Queue is currently ${queue.status} and not accepting new tickets`,
+        409,
+        'QUEUE_NOT_OPEN'
+      );
+    }
+    return this.joinQueue(String(queue._id), customerId);
   }
 
   async getTicketDetails(ticketId: string): Promise<TicketDetailDto> {

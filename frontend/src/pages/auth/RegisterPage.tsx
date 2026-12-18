@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { AlertCircle, ArrowRight, UserPlus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -12,6 +12,7 @@ import type { UserRole } from '../../types/auth';
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { register, isAuthenticated, user } = useAuth();
   const { showToast } = useToast();
 
@@ -23,11 +24,13 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const redirectFrom = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+
   useEffect(() => {
     if (isAuthenticated && user) {
-      navigate(getHomeRouteForRole(user.role), { replace: true });
+      navigate(redirectFrom || getHomeRouteForRole(user.role), { replace: true });
     }
-  }, [isAuthenticated, user, navigate]);
+  }, [isAuthenticated, user, navigate, redirectFrom]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +66,7 @@ export function RegisterPage() {
         message: `Signed in as ${createdUser.name} (${createdUser.role}).`,
         tone: 'success',
       });
-      navigate(getHomeRouteForRole(createdUser.role), { replace: true });
+      navigate(redirectFrom || getHomeRouteForRole(createdUser.role), { replace: true });
     } catch (err) {
       const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
       setErrorMessage(
@@ -168,7 +171,11 @@ export function RegisterPage() {
 
         <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
           Already registered?{' '}
-          <Link to="/login" className="font-semibold text-[#2558B8] hover:underline">
+          <Link
+            to="/login"
+            state={location.state}
+            className="font-semibold text-[#2558B8] hover:underline"
+          >
             Sign in
           </Link>
         </p>

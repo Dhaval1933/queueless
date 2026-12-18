@@ -1,5 +1,11 @@
 import { apiClient } from './apiClient';
-import type { ApiQueue, CreateQueuePayload, UpdateQueuePayload } from '../types/api';
+import type {
+  ApiPublicQueueInfo,
+  ApiQueue,
+  ApiQueueQrResponse,
+  CreateQueuePayload,
+  UpdateQueuePayload,
+} from '../types/api';
 import type { QueueStatus } from '../types/domain';
 
 interface ApiEnvelope<T> {
@@ -30,6 +36,30 @@ export const queueApi = {
 
   getById: async (queueId: string): Promise<ApiQueue> => {
     const response = await apiClient.get<ApiEnvelope<ApiQueue>>(`/queues/${queueId}`);
+    return response.data.data;
+  },
+
+  getPublicByCode: async (publicCode: string): Promise<ApiPublicQueueInfo> => {
+    const response = await apiClient.get<ApiEnvelope<ApiPublicQueueInfo>>(
+      `/queues/public/${encodeURIComponent(publicCode)}`
+    );
+    return response.data.data;
+  },
+
+  getQr: async (queueId: string, origin?: string): Promise<ApiQueueQrResponse> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueueQrResponse>>(
+      `/queues/${queueId}/qr`,
+      { params: origin ? { origin } : undefined }
+    );
+    return response.data.data;
+  },
+
+  rotateQr: async (queueId: string, origin?: string): Promise<ApiQueueQrResponse> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueueQrResponse>>(
+      `/queues/${queueId}/qr/rotate`,
+      undefined,
+      { params: origin ? { origin } : undefined }
+    );
     return response.data.data;
   },
 

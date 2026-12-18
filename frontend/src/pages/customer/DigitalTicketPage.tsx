@@ -14,7 +14,7 @@ import { TicketStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
 import { ticketApi } from '../../services/ticketApi';
 import type { ApiTicketDetail } from '../../types/api';
-import { formatDurationSec, formatShortTime } from '../../utils/formatters';
+import { formatDurationSec, formatShortDateTime } from '../../utils/formatters';
 
 const LIFECYCLE_STEPS = ['Joined', 'Waiting', 'Called', 'Serving', 'Served'] as const;
 
@@ -161,7 +161,7 @@ export function DigitalTicketPage() {
                 <div className="text-left sm:text-right">
                   <p className="text-xs text-slate-300">Joined At</p>
                   <p className="mt-0.5 text-sm font-medium text-white">
-                    {formatShortTime(ticket.joinedAt)}
+                    {formatShortDateTime(ticket.joinedAt)}
                   </p>
                   {ticket.nowServingTicketNumber !== null && (
                     <p className="mt-0.5 text-xs text-sky-300">
@@ -270,7 +270,7 @@ export function DigitalTicketPage() {
           <Card title="Counter Verification QR" subtitle="Present when called to the counter">
             <div className="flex flex-col items-center">
               <QrCodePreview
-                value={`${ticket.id}:${ticket.ticketNumber}`}
+                value={`${window.location.origin}/q/${ticket.queuePublicCode}`}
                 size={160}
                 label={`Ticket #${ticket.ticketNumber}`}
               />

@@ -118,11 +118,15 @@ export function PublicQueueInfoPage() {
         <div className="space-y-6 lg:col-span-4">
           <Card title="Join Virtually" subtitle="Reserve your place in this queue">
             <div className="flex flex-col items-center text-center">
-              <QrCodePreview value={queue._id} size={160} label={queue.name} />
+              <QrCodePreview
+                value={`${window.location.origin}/q/${queue.publicCode}`}
+                size={160}
+                label={queue.publicCode}
+              />
               <p className="mt-4 text-xs text-slate-500">
-                Receive an atomic ticket number, live queue position, and estimated waiting time.
+                Scan this QR code or continue directly to receive an atomic ticket number and live wait updates.
               </p>
-              <Link to={`/customer/join/${queue._id}`} className="mt-5 w-full">
+              <Link to={`/q/${queue.publicCode}`} className="mt-5 w-full">
                 <Button variant="primary" size="lg" className="w-full" disabled={queue.status !== 'OPEN'}>
                   Join This Queue
                   <ArrowRight className="h-4 w-4" />

@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { FormField, SelectInput } from '../../components/ui/FormFields';
+import { FormField, SelectInput, TextInput } from '../../components/ui/FormFields';
 import { SkeletonCard } from '../../components/ui/Skeleton';
 import { QueueStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
@@ -26,6 +26,7 @@ export function JoinQueuePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [publicCodeInput, setPublicCodeInput] = useState('');
 
   const loadQueues = useCallback(async () => {
     setLoading(true);
@@ -192,11 +193,31 @@ export function JoinQueuePage() {
                 <p className="text-xs text-slate-600">{selectedQueue.description}</p>
               )}
               <Link
-                to={`/queues/${selectedQueue._id}`}
+                to={`/q/${selectedQueue.publicCode}`}
                 className="inline-block text-xs font-medium text-[#2558B8] hover:underline"
               >
-                View public queue info →
+                Open public QR join page →
               </Link>
+              <div className="border-t border-slate-100 pt-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const code = publicCodeInput.trim();
+                    if (code) navigate(`/q/${encodeURIComponent(code)}`);
+                  }}
+                  className="flex gap-2"
+                >
+                  <TextInput
+                    value={publicCodeInput}
+                    onChange={(e) => setPublicCodeInput(e.target.value)}
+                    placeholder="Enter queue code (e.g. ql_...)"
+                    aria-label="Queue public code"
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    Open
+                  </Button>
+                </form>
+              </div>
             </div>
           </Card>
         )}

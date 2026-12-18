@@ -12,6 +12,7 @@ import { LandingPage } from './pages/public/LandingPage';
 import { BusinessDiscoveryPage } from './pages/public/BusinessDiscoveryPage';
 import { BusinessDetailsPage } from './pages/public/BusinessDetailsPage';
 import { PublicQueueInfoPage } from './pages/public/PublicQueueInfoPage';
+import { QrQueueJoinPage } from './pages/public/QrQueueJoinPage';
 import { CustomerDashboardPage } from './pages/customer/CustomerDashboardPage';
 import { JoinQueuePage } from './pages/customer/JoinQueuePage';
 import { DigitalTicketPage } from './pages/customer/DigitalTicketPage';
@@ -22,6 +23,7 @@ import { WaitingListPage } from './pages/staff/WaitingListPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { BusinessManagementPage } from './pages/admin/BusinessManagementPage';
 import { QueueManagementPage } from './pages/admin/QueueManagementPage';
+import { QueueQrPrintPage } from './pages/admin/QueueQrPrintPage';
 import { StaffManagementPage } from './pages/admin/StaffManagementPage';
 import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
 
@@ -37,6 +39,7 @@ export function App() {
               <Route path="/businesses" element={<BusinessDiscoveryPage />} />
               <Route path="/businesses/:businessId" element={<BusinessDetailsPage />} />
               <Route path="/queues/:queueId" element={<PublicQueueInfoPage />} />
+              <Route path="/q/:publicCode" element={<QrQueueJoinPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />
@@ -66,6 +69,7 @@ export function App() {
 
             {/* Admin Protected Routes */}
             <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+              <Route path="/admin/queues/:queueId/qr/print" element={<QueueQrPrintPage />} />
               <Route path="/admin" element={<WorkspaceLayout portal="admin" />}>
                 <Route index element={<AdminOverviewPage />} />
                 <Route path="businesses" element={<BusinessManagementPage />} />

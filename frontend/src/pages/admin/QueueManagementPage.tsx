@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AxiosError } from 'axios';
-import { Pause, Play, Plus, PowerOff } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  Pause,
+  Play,
+  Plus,
+  PowerOff,
+  Printer,
+  QrCode,
+  RefreshCw,
+} from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { FormField, SelectInput, TextArea, TextInput } from '../../components/ui/FormFields';
 import { Modal } from '../../components/ui/Modal';
+import { Spinner } from '../../components/ui/Spinner';
 import { QueueStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
 import { businessApi } from '../../services/businessApi';
 import { queueApi } from '../../services/queueApi';
-import type { ApiBusiness, ApiQueue } from '../../types/api';
+import type { ApiBusiness, ApiQueue, ApiQueueQrResponse } from '../../types/api';
 import type { QueueStatus } from '../../types/domain';
 import { formatDurationSec } from '../../utils/formatters';
 
@@ -31,6 +43,11 @@ export function QueueManagementPage() {
   const [initialStatus, setInitialStatus] = useState<QueueStatus>('OPEN');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const [qrModalQueueId, setQrModalQueueId] = useState<string | null>(null);
+  const [qrData, setQrData] = useState<ApiQueueQrResponse | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrRotating, setQrRotating] = useState(false);
 
   const loadBusinessesAndQueues = useCallback(async (preferredBizId?: string) => {
     setLoading(true);
@@ -171,6 +188,81 @@ export function QueueManagementPage() {
     }
   };
 
+  const openQrModal = async (queue: ApiQueue) => {
+    setQrModalQueueId(queue._id);
+    setQrData(null);
+    setQrLoading(true);
+    try {
+      const data = await queueApi.getQr(queue._id, window.location.origin);
+      setQrData(data);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      showToast({
+        title: 'QR generation failed',
+        message: axiosErr.response?.data?.error?.message || 'Unable to load queue QR code.',
+        tone: 'error',
+      });
+      setQrModalQueueId(null);
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  const handleRotateQr = async () => {
+    if (!qrModalQueueId) return;
+    setQrRotating(true);
+    try {
+      const rotated = await queueApi.rotateQr(qrModalQueueId, window.location.origin);
+      setQrData(rotated);
+      setQueues((prev) =>
+        prev.map((q) => (q._id === qrModalQueueId ? { ...q, publicCode: rotated.publicCode } : q))
+      );
+      showToast({
+        title: 'QR code rotated',
+        message: 'Previous QR links are now invalidated.',
+        tone: 'info',
+      });
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      showToast({
+        title: 'Rotation failed',
+        message: axiosErr.response?.data?.error?.message || 'Unable to rotate QR code.',
+        tone: 'error',
+      });
+    } finally {
+      setQrRotating(false);
+    }
+  };
+
+  const handleDownloadPng = () => {
+    if (!qrData) return;
+    const link = document.createElement('a');
+    link.href = qrData.qrPngDataUrl;
+    link.download = `${qrData.publicCode}-qr.png`;
+    link.click();
+  };
+
+  const handleDownloadSvg = () => {
+    if (!qrData) return;
+    const blob = new Blob([qrData.qrSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${qrData.publicCode}-qr.svg`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyJoinUrl = async () => {
+    if (!qrData) return;
+    try {
+      await navigator.clipboard.writeText(qrData.joinUrl);
+      showToast({ title: 'Join URL copied', message: qrData.joinUrl, tone: 'success' });
+    } catch {
+      showToast({ title: 'Copy failed', message: 'Copy manually from the box.', tone: 'warning' });
+    }
+  };
+
   const columns: DataTableColumn<ApiQueue>[] = [
     {
       key: 'name',
@@ -257,6 +349,10 @@ export function QueueManagementPage() {
                 Close
               </Button>
             )}
+            <Button variant="outline" size="sm" onClick={() => void openQrModal(row)}>
+              <QrCode className="h-3.5 w-3.5" />
+              QR
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => openEditModal(row)}>
               Edit
             </Button>
@@ -387,6 +483,78 @@ export function QueueManagementPage() {
             )}
           </div>
         </form>
+      </Modal>
+
+      {/* Scannable QR Code Modal */}
+      <Modal
+        open={Boolean(qrModalQueueId)}
+        onClose={() => setQrModalQueueId(null)}
+        title={qrData ? `Queue QR — ${qrData.queueName}` : 'Loading QR Code...'}
+        subtitle={qrData ? qrData.businessName : undefined}
+        size="md"
+        footer={
+          qrData ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={qrRotating}
+                onClick={() => void handleRotateQr()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Rotate Code
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleDownloadSvg}>
+                <Download className="h-3.5 w-3.5" />
+                SVG
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleDownloadPng}>
+                <Download className="h-3.5 w-3.5" />
+                PNG
+              </Button>
+              {qrModalQueueId && (
+                <Link to={`/admin/queues/${qrModalQueueId}/qr/print`}>
+                  <Button variant="navy" size="sm">
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Poster
+                  </Button>
+                </Link>
+              )}
+            </>
+          ) : (
+            <Button variant="outline" onClick={() => setQrModalQueueId(null)}>
+              Close
+            </Button>
+          )
+        }
+      >
+        {qrLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <Spinner />
+          </div>
+        ) : qrData ? (
+          <div className="flex flex-col items-center text-center">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <img
+                src={qrData.qrPngDataUrl}
+                alt={`QR code for ${qrData.queueName}`}
+                className="h-52 w-52"
+              />
+            </div>
+            <p className="mt-3 font-mono text-xs font-semibold text-[#0B162C]">
+              Public Code: {qrData.publicCode}
+            </p>
+            <div className="mt-3 flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-600">
+                {qrData.joinUrl}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => void handleCopyJoinUrl()}>
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

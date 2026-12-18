@@ -151,9 +151,9 @@ export function BusinessDetailsPage() {
                 </div>
 
                 <div className="mt-4 flex justify-end gap-2">
-                  <Link to={`/queues/${queue._id}`}>
+                  <Link to={`/q/${queue.publicCode}`}>
                     <Button variant="primary" size="sm">
-                      Queue Details
+                      Open Queue &amp; Join
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                   </Link>

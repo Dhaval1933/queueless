@@ -42,6 +42,31 @@ export const getQueueById = asyncHandler(async (req: Request, res: Response): Pr
   sendSuccess(res, queue);
 });
 
+export const getPublicQueueByCode = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const publicCode = getSingleParam(req.params.publicCode);
+    const data = await queueService.getPublicQueueByCode(publicCode);
+    sendSuccess(res, data);
+  }
+);
+
+export const getQueueQr = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const queueId = getSingleParam(req.params.queueId);
+  const origin = typeof req.query.origin === 'string' ? req.query.origin : undefined;
+  const qr = await queueService.generateQueueQr(queueId, origin);
+  sendSuccess(res, qr);
+});
+
+export const rotateQueueQr = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  if (!req.user) {
+    throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
+  }
+  const queueId = getSingleParam(req.params.queueId);
+  const origin = typeof req.query.origin === 'string' ? req.query.origin : undefined;
+  const qr = await queueService.rotateQueueQr(queueId, req.user.id, origin);
+  sendSuccess(res, qr);
+});
+
 export const createQueue = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   if (!req.user) {
     throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');

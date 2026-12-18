@@ -12,7 +12,8 @@
     "verify:models": "tsx src/scripts/verifyModels.ts",
     "verify:auth": "tsx src/scripts/verifyAuth.ts",
     "verify:business-queue": "tsx src/scripts/verifyBusinessQueue.ts",
-    "verify:tickets": "tsx src/scripts/verifyTickets.ts"
+    "verify:tickets": "tsx src/scripts/verifyTickets.ts",
+    "verify:qr": "tsx src/scripts/verifyQr.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -24,6 +25,7 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.12.1",
+    "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
     "zod": "^4.6.7"
   },
@@ -34,6 +36,7 @@
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.13.10",
+    "@types/qrcode": "^1.5.6",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }

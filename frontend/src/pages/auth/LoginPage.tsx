@@ -121,7 +121,11 @@ export function LoginPage() {
 
         <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
           Don&apos;t have an account?{' '}
-          <Link to="/register" className="font-semibold text-[#2558B8] hover:underline">
+          <Link
+            to="/register"
+            state={location.state}
+            className="font-semibold text-[#2558B8] hover:underline"
+          >
             Create an account
           </Link>
         </p>

@@ -2,16 +2,20 @@ import { Router } from 'express';
 import {
   activateQueue,
   closeQueue,
+  getPublicQueueByCode,
   getQueueById,
+  getQueueQr,
   listActiveQueues,
   listAssignedQueues,
   pauseQueue,
   resumeQueue,
+  rotateQueueQr,
   updateQueue,
 } from '../controllers/queue.controller';
 import {
   callNextTicket,
   joinQueue,
+  joinQueueByPublicCode,
   listQueueTickets,
 } from '../controllers/ticket.controller';
 import { authenticate } from '../middleware/authenticate';
@@ -20,6 +24,8 @@ import { authorizeRoles } from '../middleware/authorizeRole';
 import { validateRequest } from '../middleware/validate';
 import {
   listQueuesQuerySchema,
+  publicCodeParamSchema,
+  qrQuerySchema,
   queueIdParamSchema,
   updateQueueSchema,
 } from '../validations/queue.validation';
@@ -27,12 +33,42 @@ import { listQueueTicketsQuerySchema } from '../validations/ticket.validation';
 
 const router = Router();
 
-// Static routes must precede /:queueId
+// Static & public-code routes must precede /:queueId
 router.get('/active', validateRequest({ query: listQueuesQuerySchema }), listActiveQueues);
 router.get('/assigned', authenticate, authorizeRoles('STAFF'), listAssignedQueues);
+router.get(
+  '/public/:publicCode',
+  validateRequest({ params: publicCodeParamSchema }),
+  getPublicQueueByCode
+);
+router.post(
+  '/public/:publicCode/join',
+  authenticate,
+  authorizeRoles('CUSTOMER'),
+  validateRequest({ params: publicCodeParamSchema }),
+  joinQueueByPublicCode
+);
 
 // Public queue details
 router.get('/:queueId', validateRequest({ params: queueIdParamSchema }), getQueueById);
+
+// Admin QR generation & rotation
+router.get(
+  '/:queueId/qr',
+  authenticate,
+  authorizeRoles('ADMIN'),
+  validateRequest({ params: queueIdParamSchema, query: qrQuerySchema }),
+  authorizeQueueAccess({ requireAdmin: true }),
+  getQueueQr
+);
+router.post(
+  '/:queueId/qr/rotate',
+  authenticate,
+  authorizeRoles('ADMIN'),
+  validateRequest({ params: queueIdParamSchema, query: qrQuerySchema }),
+  authorizeQueueAccess({ requireAdmin: true }),
+  rotateQueueQr
+);
 
 // Protected queue management (ADMIN owner or STAFF assigned to this queue)
 router.get(

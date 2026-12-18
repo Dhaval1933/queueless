@@ -12,6 +12,7 @@ export type EstimationSource = 'ROLLING_AVERAGE' | 'FALLBACK_DEFAULT';
 export interface ApiTicketDetail {
   id: string;
   queueId: string;
+  queuePublicCode: string;
   queueName: string;
   queueStatus: QueueStatus;
   businessId: string;
@@ -72,11 +73,42 @@ export interface ApiQueue {
       };
   name: string;
   description: string;
+  publicCode: string;
   status: QueueStatus;
   averageServiceTime: number;
   currentTicketCounter: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ApiPublicQueueInfo {
+  publicCode: string;
+  name: string;
+  description: string;
+  status: QueueStatus;
+  isJoinable: boolean;
+  averageServiceTime: number;
+  waitingCount: number;
+  peopleAheadForNewJoin: number;
+  estimatedWaitSeconds: number;
+  estimationSource: EstimationSource;
+  nowServingTicketNumber: number | null;
+  business: {
+    name: string;
+    description: string;
+    address: string;
+    operatingHours: OperatingHour[];
+  };
+}
+
+export interface ApiQueueQrResponse {
+  publicCode: string;
+  queueName: string;
+  businessName: string;
+  status: QueueStatus;
+  joinUrl: string;
+  qrSvg: string;
+  qrPngDataUrl: string;
 }
 
 export interface ApiBusinessStaff {

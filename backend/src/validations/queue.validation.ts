@@ -6,6 +6,26 @@ export const queueIdParamSchema = z.object({
   queueId: objectIdSchema,
 });
 
+export const publicCodeParamSchema = z.object({
+  publicCode: z
+    .string()
+    .trim()
+    .min(4, 'Invalid queue code')
+    .max(64, 'Invalid queue code')
+    .regex(/^[A-Za-z0-9_-]+$/, 'Invalid queue code format'),
+});
+
+export const qrQuerySchema = z.object({
+  origin: z
+    .string()
+    .trim()
+    .url('Invalid origin URL')
+    .refine((val) => val.startsWith('http://') || val.startsWith('https://'), {
+      message: 'Origin must use http or https protocol',
+    })
+    .optional(),
+});
+
 export const createQueueSchema = z.object({
   name: z
     .string()

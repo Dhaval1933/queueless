@@ -44,6 +44,7 @@ export interface EnvConfig {
   port: number;
   mongodbUri: string;
   corsOrigin: string;
+  publicAppUrl: string;
   jwtAccessSecret: string;
   jwtRefreshSecret: string;
   jwtAccessExpiresIn: string;
@@ -62,6 +63,10 @@ export const env: EnvConfig = {
   port: parsePort(process.env.PORT, 5000),
   mongodbUri: requireEnv('MONGODB_URI'),
   corsOrigin: process.env.CORS_ORIGIN?.trim() || 'http://localhost:5173',
+  publicAppUrl:
+    process.env.PUBLIC_APP_URL?.trim() ||
+    process.env.CORS_ORIGIN?.trim() ||
+    'http://localhost:5173',
   jwtAccessSecret: requireEnv('JWT_ACCESS_SECRET'),
   jwtRefreshSecret: requireEnv('JWT_REFRESH_SECRET'),
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',

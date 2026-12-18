@@ -19,6 +19,13 @@ export const ticketApi = {
     return response.data.data;
   },
 
+  joinByPublicCode: async (publicCode: string): Promise<ApiTicketDetail> => {
+    const response = await apiClient.post<ApiEnvelope<ApiTicketDetail>>(
+      `/queues/public/${encodeURIComponent(publicCode)}/join`
+    );
+    return response.data.data;
+  },
+
   getMyTickets: async (): Promise<ApiCustomerTicketsResponse> => {
     const response = await apiClient.get<ApiEnvelope<ApiCustomerTicketsResponse>>('/tickets/my');
     return response.data.data;

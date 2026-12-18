@@ -41,6 +41,23 @@ export class QueueRepository extends BaseRepository<QueueDocument> {
       .exec();
   }
 
+  async findByPublicCode(publicCode: string): Promise<QueueDocument | null> {
+    return this.model
+      .findOne({ publicCode })
+      .populate('businessId', 'name description address operatingHours')
+      .exec();
+  }
+
+  async rotatePublicCode(queueId: string, nextCode: string): Promise<QueueDocument | null> {
+    return this.model
+      .findByIdAndUpdate(
+        queueId,
+        { $set: { publicCode: nextCode } },
+        { new: true, runValidators: true }
+      )
+      .exec();
+  }
+
   /**
    * Atomically increments `currentTicketCounter` using MongoDB's single-document
    * write lock (`findOneAndUpdate` + `$inc`). Never uses countDocuments() + 1.

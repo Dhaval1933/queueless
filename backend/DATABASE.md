@@ -115,6 +115,7 @@ Clean numerical training & analytics records written upon ticket completion.
 | `queues` | `{ businessId: 1, name: 1 }` | `unique: true` | Unique queue names within a business |
 | `queues` | `{ businessId: 1, status: 1 }` | `idx_queue_business_status` | Public open-queue queries |
 | `queues` | `{ status: 1, createdAt: -1 }` | `idx_queue_active_status` | Global active-queues listing |
+| `queues` | `{ publicCode: 1 }` | `uniq_queue_public_code` | Opaque public QR lookup without exposing internal `_id` |
 | `tickets` | `{ queueId: 1, customerId: 1 }` | `unique: true`, **`partialFilterExpression: { status: { $in: ["WAITING", "CALLED", "SERVING"] } }`** | **Prevents duplicate active tickets per customer per queue**, while allowing re-join once a ticket reaches `SERVED`, `CANCELLED`, `NO_SHOW`, or `SKIPPED` |
 | `tickets` | `{ queueId: 1 }` | `unique: true`, **`partialFilterExpression: { status: "SERVING" }`** | **Enforces at most one `SERVING` ticket per queue** |
 | `tickets` | `{ queueId: 1, ticketNumber: 1 }` | `unique: true` | Guarantees strictly unique sequence numbers per queue |

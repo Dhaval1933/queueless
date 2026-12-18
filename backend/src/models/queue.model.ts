@@ -1,10 +1,16 @@
+import crypto from 'node:crypto';
 import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 import { QUEUE_STATUSES, type QueueStatus } from '../constants/enums';
+
+export const generateQueuePublicCode = (): string => {
+  return `ql_${crypto.randomBytes(6).toString('base64url')}`;
+};
 
 export interface IQueue {
   businessId: Types.ObjectId;
   name: string;
   description: string;
+  publicCode: string;
   status: QueueStatus;
   averageServiceTime: number;
   currentTicketCounter: number;
@@ -33,6 +39,13 @@ const queueSchema = new Schema<QueueDocument>(
       trim: true,
       maxlength: [500, 'Description cannot exceed 500 characters'],
       default: '',
+    },
+    publicCode: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      default: generateQueuePublicCode,
     },
     status: {
       type: String,
@@ -75,5 +88,6 @@ const queueSchema = new Schema<QueueDocument>(
 queueSchema.index({ businessId: 1, name: 1 }, { unique: true, name: 'uniq_business_queue_name' });
 queueSchema.index({ businessId: 1, status: 1 }, { name: 'idx_queue_business_status' });
 queueSchema.index({ status: 1, createdAt: -1 }, { name: 'idx_queue_active_status' });
+queueSchema.index({ publicCode: 1 }, { unique: true, name: 'uniq_queue_public_code' });
 
 export const Queue: Model<QueueDocument> = model<QueueDocument>('Queue', queueSchema);

@@ -10,7 +10,7 @@ import {
   type IBusinessStaff,
   type BusinessStaffDocument,
 } from './businessStaff.model';
-import { Queue, type IQueue, type QueueDocument } from './queue.model';
+import { Queue, generateQueuePublicCode, type IQueue, type QueueDocument } from './queue.model';
 import { Ticket, type ITicket, type TicketDocument } from './ticket.model';
 import { QueueEvent, type IQueueEvent, type QueueEventDocument } from './queueEvent.model';
 import {
@@ -29,6 +29,7 @@ export {
   Business,
   BusinessStaff,
   Queue,
+  generateQueuePublicCode,
   Ticket,
   QueueEvent,
   ServiceHistory,
@@ -53,6 +54,20 @@ export {
 };
 
 export const syncAllModelIndexes = async (): Promise<void> => {
+  const queuesMissingCode = await Queue.find({
+    $or: [{ publicCode: { $exists: false } }, { publicCode: null }, { publicCode: '' }],
+  })
+    .select('_id')
+    .exec();
+
+  if (queuesMissingCode.length > 0) {
+    await Promise.all(
+      queuesMissingCode.map((q) =>
+        Queue.updateOne({ _id: q._id }, { $set: { publicCode: generateQueuePublicCode() } }).exec()
+      )
+    );
+  }
+
   await Promise.all([
     User.syncIndexes(),
     Business.syncIndexes(),

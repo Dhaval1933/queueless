@@ -17,6 +17,17 @@ export const joinQueue = asyncHandler(async (req: Request, res: Response): Promi
   sendCreated(res, ticket);
 });
 
+export const joinQueueByPublicCode = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
+    }
+    const publicCode = getSingleParam(req.params.publicCode);
+    const ticket = await ticketService.joinQueueByPublicCode(publicCode, req.user.id);
+    sendCreated(res, ticket);
+  }
+);
+
 export const getMyTickets = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   if (!req.user) {
     throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
