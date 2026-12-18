@@ -16,7 +16,8 @@
     "verify:qr": "tsx src/scripts/verifyQr.ts",
     "verify:realtime": "tsx src/scripts/verifyRealtime.ts",
     "verify:ml": "tsx src/scripts/verifyMlIntegration.ts",
-    "verify:bi": "tsx src/scripts/verifyAnalyticsBi.ts"
+    "verify:bi": "tsx src/scripts/verifyAnalyticsBi.ts",
+    "verify:stage12": "tsx src/scripts/verifySecurityAndPerf.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

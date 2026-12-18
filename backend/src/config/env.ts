@@ -44,6 +44,7 @@ export interface EnvConfig {
   port: number;
   mongodbUri: string;
   corsOrigin: string;
+  corsOrigins: string[];
   publicAppUrl: string;
   jwtAccessSecret: string;
   jwtRefreshSecret: string;
@@ -60,17 +61,37 @@ export interface EnvConfig {
   mlCacheTtlMs: number;
 }
 
+const rawCorsOrigin = process.env.CORS_ORIGIN?.trim() || 'http://localhost:5173';
+const parsedCorsOrigins = rawCorsOrigin
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
+
+const nodeEnvValue = process.env.NODE_ENV?.trim() || 'development';
+const jwtAccessSecretValue = requireEnv('JWT_ACCESS_SECRET');
+const jwtRefreshSecretValue = requireEnv('JWT_REFRESH_SECRET');
+
+if (nodeEnvValue === 'production') {
+  if (jwtAccessSecretValue.length < 32 || jwtRefreshSecretValue.length < 32) {
+    throw new Error('Production JWT secrets must be at least 32 characters long');
+  }
+  if (jwtAccessSecretValue === jwtRefreshSecretValue) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production');
+  }
+}
+
 export const env: EnvConfig = {
-  nodeEnv: process.env.NODE_ENV?.trim() || 'development',
+  nodeEnv: nodeEnvValue,
   port: parsePort(process.env.PORT, 5000),
   mongodbUri: requireEnv('MONGODB_URI'),
-  corsOrigin: process.env.CORS_ORIGIN?.trim() || 'http://localhost:5173',
+  corsOrigin: parsedCorsOrigins[0] || 'http://localhost:5173',
+  corsOrigins: parsedCorsOrigins,
   publicAppUrl:
     process.env.PUBLIC_APP_URL?.trim() ||
-    process.env.CORS_ORIGIN?.trim() ||
+    parsedCorsOrigins[0] ||
     'http://localhost:5173',
-  jwtAccessSecret: requireEnv('JWT_ACCESS_SECRET'),
-  jwtRefreshSecret: requireEnv('JWT_REFRESH_SECRET'),
+  jwtAccessSecret: jwtAccessSecretValue,
+  jwtRefreshSecret: jwtRefreshSecretValue,
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
   jwtRefreshDays: parseDurationDays(process.env.JWT_REFRESH_EXPIRES_IN, 7),

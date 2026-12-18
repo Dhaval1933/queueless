@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from app.main import app
+from app.ml.model_registry import model_registry
 
 
 def test_health_and_model_info_endpoints() -> None:
@@ -105,3 +106,32 @@ def test_predict_wait_time_validation_errors() -> None:
         for bad_payload in invalid_cases:
             res = client.post("/predict-wait-time", json=bad_payload)
             assert res.status_code == 422
+
+
+def test_missing_model_artifact_returns_503(tmp_path) -> None:
+    with TestClient(app) as client:
+        # Simulate missing model artifact on disk
+        model_registry.load(
+            model_path=tmp_path / "does_not_exist.joblib",
+            metadata_path=tmp_path / "does_not_exist.json",
+        )
+        try:
+            health = client.get("/health").json()
+            assert health["modelLoaded"] is False
+
+            info_res = client.get("/model-info")
+            assert info_res.status_code == 503
+
+            pred_res = client.post(
+                "/predict-wait-time",
+                json={
+                    "people_ahead": 4,
+                    "hour_of_day": 10,
+                    "day_of_week": 1,
+                    "queue_category": "BANKING",
+                    "active_staff_count": 2,
+                },
+            )
+            assert pred_res.status_code == 503
+        finally:
+            model_registry.load()

@@ -49,6 +49,10 @@ businessStaffSchema.index(
 );
 businessStaffSchema.index({ userId: 1 }, { name: 'idx_staff_user' });
 businessStaffSchema.index({ assignedQueues: 1 }, { name: 'idx_staff_assigned_queues' });
+businessStaffSchema.index(
+  { businessId: 1, assignedQueues: 1 },
+  { name: 'idx_staff_business_queues' }
+);
 
 export const BusinessStaff: Model<BusinessStaffDocument> = model<BusinessStaffDocument>(
   'BusinessStaff',

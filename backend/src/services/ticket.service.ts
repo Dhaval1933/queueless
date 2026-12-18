@@ -47,6 +47,67 @@ export interface TicketDetailDto {
 }
 
 export class TicketService extends BaseService {
+  private assembleTicketDto(params: {
+    ticket: TicketDocument;
+    queueId: string;
+    queuePublicCode: string;
+    queueName: string;
+    queueStatus: string;
+    businessId: string;
+    businessName: string;
+    businessAddress: string;
+    nowServingTicketNumber: number | null;
+    queuePosition: number | null;
+    peopleAhead: number | null;
+    estimatedWaitSeconds: number;
+    predictedWaitMinutes: number;
+    baselineEstimatedWaitSeconds: number;
+    estimationSource: EstimationSource;
+    effectiveServiceTimeSec: number;
+    predictionModelVersion: string | null;
+    predictionFallbackReason: string | null;
+    predictionDisclaimer: string;
+  }): TicketDetailDto {
+    const { ticket } = params;
+    const customerPopulated =
+      typeof ticket.customerId === 'object' && 'name' in ticket.customerId
+        ? (ticket.customerId as unknown as { _id: Types.ObjectId; name: string; email: string })
+        : null;
+
+    return {
+      id: String(ticket._id),
+      queueId: params.queueId,
+      queuePublicCode: params.queuePublicCode,
+      queueName: params.queueName,
+      queueStatus: params.queueStatus,
+      businessId: params.businessId,
+      businessName: params.businessName,
+      businessAddress: params.businessAddress,
+      customerId: customerPopulated ? String(customerPopulated._id) : String(ticket.customerId),
+      ...(customerPopulated
+        ? { customerName: customerPopulated.name, customerEmail: customerPopulated.email }
+        : {}),
+      ticketNumber: ticket.ticketNumber,
+      status: ticket.status,
+      joinedAt: ticket.joinedAt,
+      calledAt: ticket.calledAt,
+      servingStartedAt: ticket.servingStartedAt,
+      servedAt: ticket.servedAt,
+      queuePosition: params.queuePosition,
+      peopleAhead: params.peopleAhead,
+      estimatedWaitSeconds: params.estimatedWaitSeconds,
+      predictedWaitMinutes: params.predictedWaitMinutes,
+      baselineEstimatedWaitSeconds: params.baselineEstimatedWaitSeconds,
+      estimationSource: params.estimationSource,
+      effectiveServiceTimeSec: params.effectiveServiceTimeSec,
+      predictionModelVersion: params.predictionModelVersion,
+      predictionFallbackReason: params.predictionFallbackReason,
+      isEstimate: true,
+      predictionDisclaimer: params.predictionDisclaimer,
+      nowServingTicketNumber: params.nowServingTicketNumber,
+    };
+  }
+
   private async hydrateTicket(ticket: TicketDocument): Promise<TicketDetailDto> {
     const rawQueueId =
       typeof ticket.queueId === 'object' && '_id' in ticket.queueId
@@ -80,13 +141,8 @@ export class TicketService extends BaseService {
       ticketRepository.findCurrentlyServing(rawQueueId),
     ]);
 
-    const customerPopulated =
-      typeof ticket.customerId === 'object' && 'name' in ticket.customerId
-        ? (ticket.customerId as unknown as { _id: Types.ObjectId; name: string; email: string })
-        : null;
-
-    return {
-      id: String(ticket._id),
+    return this.assembleTicketDto({
+      ticket,
       queueId: rawQueueId,
       queuePublicCode: queue.publicCode,
       queueName: queue.name,
@@ -94,16 +150,7 @@ export class TicketService extends BaseService {
       businessId: String(bizObj._id),
       businessName: bizObj.name,
       businessAddress: bizObj.address,
-      customerId: customerPopulated ? String(customerPopulated._id) : String(ticket.customerId),
-      ...(customerPopulated
-        ? { customerName: customerPopulated.name, customerEmail: customerPopulated.email }
-        : {}),
-      ticketNumber: ticket.ticketNumber,
-      status: ticket.status,
-      joinedAt: ticket.joinedAt,
-      calledAt: ticket.calledAt,
-      servingStartedAt: ticket.servingStartedAt,
-      servedAt: ticket.servedAt,
+      nowServingTicketNumber: nowServing ? nowServing.ticketNumber : null,
       queuePosition: estimate.queuePosition,
       peopleAhead: estimate.peopleAhead,
       estimatedWaitSeconds: estimate.estimatedWaitSeconds,
@@ -113,10 +160,8 @@ export class TicketService extends BaseService {
       effectiveServiceTimeSec: estimate.effectiveServiceTimeSec,
       predictionModelVersion: estimate.predictionModelVersion,
       predictionFallbackReason: estimate.predictionFallbackReason,
-      isEstimate: estimate.isEstimate,
       predictionDisclaimer: estimate.predictionDisclaimer,
-      nowServingTicketNumber: nowServing ? nowServing.ticketNumber : null,
-    };
+    });
   }
 
   async joinQueue(queueId: string, customerId: string): Promise<TicketDetailDto> {
@@ -215,12 +260,51 @@ export class TicketService extends BaseService {
     historyTickets: TicketDetailDto[];
   }> {
     const tickets = await ticketRepository.findByCustomerId(customerId);
-    const hydrated = await Promise.all(tickets.map((t) => this.hydrateTicket(t)));
-
     const activeSet = new Set<TicketStatus>(['WAITING', 'CALLED', 'SERVING']);
+
+    const activeDocs = tickets.filter((t) => activeSet.has(t.status));
+    const historyDocs = tickets.filter((t) => !activeSet.has(t.status));
+
+    // Only hydrate active tickets with live positions & ML wait times;
+    // terminal history tickets assemble directly from populated docs (zero N+1 queries).
+    const activeTickets = await Promise.all(activeDocs.map((t) => this.hydrateTicket(t)));
+    const historyTickets = historyDocs.map((ticket) => {
+      const qObj = ticket.queueId as unknown as {
+        _id?: Types.ObjectId;
+        name?: string;
+        publicCode?: string;
+        status?: string;
+        averageServiceTime?: number;
+        businessId?: { _id?: Types.ObjectId; name?: string; address?: string };
+      };
+      const predSec = ticket.predictedWaitSeconds ?? 0;
+      return this.assembleTicketDto({
+        ticket,
+        queueId: qObj?._id ? String(qObj._id) : String(ticket.queueId),
+        queuePublicCode: qObj?.publicCode ?? '',
+        queueName: qObj?.name ?? 'Queue',
+        queueStatus: qObj?.status ?? 'OPEN',
+        businessId: qObj?.businessId?._id ? String(qObj.businessId._id) : '',
+        businessName: qObj?.businessId?.name ?? 'Business',
+        businessAddress: qObj?.businessId?.address ?? '',
+        nowServingTicketNumber: null,
+        queuePosition: null,
+        peopleAhead: null,
+        estimatedWaitSeconds: predSec,
+        predictedWaitMinutes: Number((predSec / 60).toFixed(2)),
+        baselineEstimatedWaitSeconds: predSec,
+        estimationSource: ticket.predictionSource ?? 'FALLBACK_DEFAULT',
+        effectiveServiceTimeSec: qObj?.averageServiceTime ?? 300,
+        predictionModelVersion: ticket.predictionModelVersion ?? null,
+        predictionFallbackReason: null,
+        predictionDisclaimer:
+          'Historical forecast snapshot stored when joining queue — estimate only.',
+      });
+    });
+
     return {
-      activeTickets: hydrated.filter((t) => activeSet.has(t.status)),
-      historyTickets: hydrated.filter((t) => !activeSet.has(t.status)),
+      activeTickets,
+      historyTickets,
     };
   }
 
@@ -229,19 +313,93 @@ export class TicketService extends BaseService {
       await Queue.findById(queueId).populate('businessId', 'name address').exec(),
       'Queue'
     );
-    const [tickets, nowServing, duration, queueWaitEstimate] = await Promise.all([
+    const bizObj = queue.businessId as unknown as {
+      _id: Types.ObjectId;
+      name: string;
+      address: string;
+    };
+
+    const [tickets, nowServing, inProgressCount, duration, queueWaitEstimate] = await Promise.all([
       ticketRepository.findQueueTickets(queueId, status),
       ticketRepository.findCurrentlyServing(queueId),
+      ticketRepository.countActiveInProgress(queueId),
       waitTimeService.getEffectiveServiceDuration(queueId, queue.averageServiceTime),
       waitTimeService.computeQueueWaitEstimate(queueId),
     ]);
 
-    const hydratedTickets = await Promise.all(tickets.map((t) => this.hydrateTicket(t)));
+    const nowServingTicketNumber = nowServing ? nowServing.ticketNumber : null;
+    const effectiveServiceSec = duration.serviceTimeSec;
+    const defaultDisclaimer =
+      'Estimate only — predicted waiting times are statistical forecasts and may vary based on live service complexity.';
+
+    // Compute queue positions & baseline wait estimates in a single O(N) pass (eliminates N+1 DB loops)
+    let waitingSeen = 0;
+    const hydratedTickets = tickets.map((ticket) => {
+      let queuePosition: number | null = null;
+      let peopleAhead: number | null = null;
+      let estimatedWaitSeconds = 0;
+
+      if (ticket.status === 'CALLED' || ticket.status === 'SERVING') {
+        queuePosition = 0;
+        peopleAhead = 0;
+      } else if (ticket.status === 'WAITING') {
+        peopleAhead = waitingSeen + inProgressCount;
+        queuePosition = peopleAhead + 1;
+        estimatedWaitSeconds = peopleAhead * effectiveServiceSec;
+        waitingSeen += 1;
+      }
+
+      return this.assembleTicketDto({
+        ticket,
+        queueId,
+        queuePublicCode: queue.publicCode,
+        queueName: queue.name,
+        queueStatus: queue.status,
+        businessId: String(bizObj._id),
+        businessName: bizObj.name,
+        businessAddress: bizObj.address,
+        nowServingTicketNumber,
+        queuePosition,
+        peopleAhead,
+        estimatedWaitSeconds,
+        predictedWaitMinutes: Number((estimatedWaitSeconds / 60).toFixed(2)),
+        baselineEstimatedWaitSeconds: estimatedWaitSeconds,
+        estimationSource: duration.source,
+        effectiveServiceTimeSec: effectiveServiceSec,
+        predictionModelVersion: null,
+        predictionFallbackReason: null,
+        predictionDisclaimer: defaultDisclaimer,
+      });
+    });
+
+    const nowServingDto = nowServing
+      ? this.assembleTicketDto({
+          ticket: nowServing,
+          queueId,
+          queuePublicCode: queue.publicCode,
+          queueName: queue.name,
+          queueStatus: queue.status,
+          businessId: String(bizObj._id),
+          businessName: bizObj.name,
+          businessAddress: bizObj.address,
+          nowServingTicketNumber,
+          queuePosition: 0,
+          peopleAhead: 0,
+          estimatedWaitSeconds: 0,
+          predictedWaitMinutes: 0,
+          baselineEstimatedWaitSeconds: 0,
+          estimationSource: duration.source,
+          effectiveServiceTimeSec: effectiveServiceSec,
+          predictionModelVersion: null,
+          predictionFallbackReason: null,
+          predictionDisclaimer: defaultDisclaimer,
+        })
+      : null;
 
     return {
       queue,
-      nowServing: nowServing ? await this.hydrateTicket(nowServing) : null,
-      effectiveServiceTimeSec: duration.serviceTimeSec,
+      nowServing: nowServingDto,
+      effectiveServiceTimeSec: effectiveServiceSec,
       estimationSource: queueWaitEstimate?.estimationSource ?? duration.source,
       queueWaitEstimate,
       tickets: hydratedTickets,

@@ -28,7 +28,8 @@ export class TicketRepository extends BaseRepository<TicketDocument> {
       .find({ customerId })
       .populate({
         path: 'queueId',
-        select: 'name description status averageServiceTime currentTicketCounter businessId',
+        select:
+          'name publicCode description status averageServiceTime currentTicketCounter businessId',
         populate: {
           path: 'businessId',
           select: 'name address',

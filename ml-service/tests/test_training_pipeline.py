@@ -96,3 +96,55 @@ def test_retrain_adapter_prevents_target_leakage_and_converts_units() -> None:
     assert adapted.iloc[1]["historical_avg_service_duration_min"] == 3.0
     # Third row sees mean(5.0, 12.0) = 8.5 min, never its own wait (15.0 min)
     assert adapted.iloc[2]["recent_avg_waiting_duration_min"] == 8.5
+
+
+def test_model_evaluation_reproducibility(tmp_path) -> None:
+    raw_df = generate_synthetic_queue_dataset(n_samples=400, seed=42, include_dirty_rows=True)
+    cleaned_df, report = clean_queue_dataset(raw_df)
+
+    dir_a = tmp_path / "run_a"
+    dir_b = tmp_path / "run_b"
+
+    meta_a = train_and_select_model(
+        df_cleaned=cleaned_df,
+        artifacts_dir=dir_a,
+        cleaning_report=report,
+        dataset_source="synthetic_repro",
+        model_version="1.0.0-repro",
+    )
+    meta_b = train_and_select_model(
+        df_cleaned=cleaned_df,
+        artifacts_dir=dir_b,
+        cleaning_report=report,
+        dataset_source="synthetic_repro",
+        model_version="1.0.0-repro",
+    )
+
+    assert meta_a["selected_model"] == meta_b["selected_model"]
+    assert meta_a["evaluation"] == meta_b["evaluation"]
+
+    reg_a = WaitTimeModelRegistry(
+        model_path=dir_a / "wait_time_model.joblib",
+        metadata_path=dir_a / "model_metadata.json",
+    )
+    reg_b = WaitTimeModelRegistry(
+        model_path=dir_b / "wait_time_model.joblib",
+        metadata_path=dir_b / "model_metadata.json",
+    )
+    reg_a.load()
+    reg_b.load()
+
+    sample = pd.DataFrame(
+        [
+            {
+                "people_ahead": 7,
+                "hour_of_day": 11,
+                "day_of_week": 2,
+                "queue_category": "BANKING",
+                "active_staff_count": 2,
+                "historical_avg_service_duration_min": 8.0,
+                "recent_avg_waiting_duration_min": 21.0,
+            }
+        ]
+    )
+    assert reg_a.predict(sample) == reg_b.predict(sample)

@@ -108,3 +108,7 @@ Verify live Python ML integration, timeout handling, invalid-response fallback, 
 ```powershell
 npm --prefix backend run verify:ml
 ```
+
+## Testing, Security & Performance Report
+
+See [TESTING_REPORT.md](./TESTING_REPORT.md) for the complete Stage 12 verification matrix across Backend (`verify:models`, `verify:auth`, `verify:business-queue`, `verify:tickets`, `verify:qr`, `verify:realtime`, `verify:ml`, `verify:bi`, `verify:stage12`), ML (`pytest`), and Frontend (`vitest` + Vite production build).

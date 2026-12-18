@@ -26,7 +26,13 @@ export const initSocketServer = (httpServer: HttpServer): TypedSocketIOServer =>
     SocketData
   >(httpServer, {
     cors: {
-      origin: env.corsOrigin,
+      origin: (requestOrigin, callback) => {
+        if (!requestOrigin || env.corsOrigins.includes(requestOrigin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('CORS_ORIGIN_FORBIDDEN'), false);
+      },
       credentials: true,
     },
     pingInterval: 15000,

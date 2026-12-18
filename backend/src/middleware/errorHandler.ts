@@ -99,7 +99,10 @@ export const errorHandler = (
       code = 'DUPLICATE_KEY';
       message = 'A record with the same unique value already exists';
     }
-    details = err.keyValue;
+    details =
+      env.nodeEnv === 'production'
+        ? { fields: Object.keys(err.keyValue ?? {}) }
+        : err.keyValue;
   } else if (isJsonSyntaxError(err)) {
     statusCode = 400;
     code = 'INVALID_JSON';
