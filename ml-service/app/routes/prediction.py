@@ -35,7 +35,9 @@ def predict_wait_time_endpoint(
 
 
 @router.get("/model-info")
-def get_model_info() -> dict:
+def get_model_info(
+    _auth: None = Depends(verify_internal_api_key),
+) -> dict:
     if not model_registry.is_loaded:
         raise HTTPException(
             status_code=503,

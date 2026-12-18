@@ -48,15 +48,15 @@ export const hashToken = (rawToken: string): string =>
 
 export const getRefreshCookieOptions = (maxAgeMs: number): CookieOptions => ({
   httpOnly: true,
-  secure: env.nodeEnv === 'production',
-  sameSite: 'lax',
+  secure: env.nodeEnv === 'production' || env.cookieSameSite === 'none',
+  sameSite: env.cookieSameSite,
   path: '/api/auth',
   maxAge: maxAgeMs,
 });
 
 export const getClearRefreshCookieOptions = (): CookieOptions => ({
   httpOnly: true,
-  secure: env.nodeEnv === 'production',
-  sameSite: 'lax',
+  secure: env.nodeEnv === 'production' || env.cookieSameSite === 'none',
+  sameSite: env.cookieSameSite,
   path: '/api/auth',
 });

@@ -51,6 +51,7 @@ export interface EnvConfig {
   jwtAccessExpiresIn: string;
   jwtRefreshExpiresIn: string;
   jwtRefreshDays: number;
+  cookieSameSite: 'lax' | 'strict' | 'none';
   bcryptSaltRounds: number;
   defaultFallbackServiceTimeSec: number;
   rollingHistoryMinSamples: number;
@@ -80,6 +81,14 @@ if (nodeEnvValue === 'production') {
   }
 }
 
+const rawSameSite = process.env.COOKIE_SAME_SITE?.trim().toLowerCase();
+const parsedCookieSameSite: 'lax' | 'strict' | 'none' =
+  rawSameSite === 'strict' || rawSameSite === 'none' || rawSameSite === 'lax'
+    ? rawSameSite
+    : nodeEnvValue === 'production'
+      ? 'none'
+      : 'lax';
+
 export const env: EnvConfig = {
   nodeEnv: nodeEnvValue,
   port: parsePort(process.env.PORT, 5000),
@@ -95,6 +104,7 @@ export const env: EnvConfig = {
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
   jwtRefreshDays: parseDurationDays(process.env.JWT_REFRESH_EXPIRES_IN, 7),
+  cookieSameSite: parsedCookieSameSite,
   bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, 12, 'BCRYPT_SALT_ROUNDS'),
   defaultFallbackServiceTimeSec: parsePositiveInt(
     process.env.DEFAULT_FALLBACK_SERVICE_TIME_SEC,

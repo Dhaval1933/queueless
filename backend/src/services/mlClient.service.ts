@@ -307,8 +307,14 @@ export class MlClientService {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
+      const headers: Record<string, string> = {};
+      if (env.mlInternalApiKey) {
+        headers['X-Internal-Api-Key'] = env.mlInternalApiKey;
+      }
+
       const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/model-info`, {
         method: 'GET',
+        headers,
         signal: controller.signal,
       });
 

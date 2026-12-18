@@ -135,3 +135,47 @@ def test_missing_model_artifact_returns_503(tmp_path) -> None:
             assert pred_res.status_code == 503
         finally:
             model_registry.load()
+
+
+def test_production_internal_api_key_enforcement(monkeypatch) -> None:
+    from dataclasses import replace
+    import app.routes.prediction as pred_routes
+    from app.config import settings
+
+    prod_settings = replace(
+        settings,
+        environment="production",
+        internal_api_key="super-secret-prod-ml-key-123456",
+    )
+    monkeypatch.setattr(pred_routes, "settings", prod_settings)
+
+    with TestClient(app) as client:
+        # Missing / wrong internal API key -> 401
+        res_unauth = client.post(
+            "/predict-wait-time",
+            json={
+                "people_ahead": 3,
+                "hour_of_day": 10,
+                "day_of_week": 1,
+                "queue_category": "BANKING",
+                "active_staff_count": 2,
+            },
+        )
+        assert res_unauth.status_code == 401
+
+        res_info_unauth = client.get("/model-info")
+        assert res_info_unauth.status_code == 401
+
+        # Matching X-Internal-Api-Key -> 200
+        res_ok = client.post(
+            "/predict-wait-time",
+            headers={"X-Internal-Api-Key": "super-secret-prod-ml-key-123456"},
+            json={
+                "people_ahead": 3,
+                "hour_of_day": 10,
+                "day_of_week": 1,
+                "queue_category": "BANKING",
+                "active_staff_count": 2,
+            },
+        )
+        assert res_ok.status_code == 200

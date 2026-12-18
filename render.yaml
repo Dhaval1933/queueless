@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: queueless-ml-service
+    runtime: python
+    rootDir: ml-service
+    plan: free
+    buildCommand: pip install -r requirements.txt && python -m training.train_pipeline
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGIN
+        sync: false
+      - key: ML_INTERNAL_API_KEY
+        sync: false
+
+  - type: web
+    name: queueless-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: BCRYPT_SALT_ROUNDS
+        value: 12
+      - key: ML_SERVICE_URL
+        fromService:
+          type: web
+          name: queueless-ml-service
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ML_INTERNAL_API_KEY
+        sync: false
+      - key: ML_REQUEST_TIMEOUT_MS
+        value: 1500
+      - key: ML_CACHE_TTL_MS
+        value: 10000
