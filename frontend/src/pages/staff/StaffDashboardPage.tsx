@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AxiosError } from 'axios';
-import { Clock, ListChecks, Pause, Play, PowerOff } from 'lucide-react';
+import { ArrowRight, Clock, ListChecks, Pause, Play, PowerOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -67,13 +68,28 @@ export function StaffDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#0B162C]">
-          Staff Operations Dashboard
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          View and control only the service queues explicitly assigned to your account.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#0B162C]">
+            Staff Operations Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage assigned service queues, call next customers, and control queue availability.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link to="/staff/waiting">
+            <Button variant="outline">Waiting List</Button>
+          </Link>
+          {queues[0] && (
+            <Link to={`/staff/queues/${queues[0]._id}`}>
+              <Button variant="primary">
+                Open Queue Console
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          )}
+        </div>
       </div>
 
       {error && <ErrorState message={error} onRetry={() => void loadAssignedQueues()} />}
@@ -143,51 +159,59 @@ export function StaffDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    {q.status === 'OPEN' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleTransition(q, 'pause')}
-                      >
-                        <Pause className="h-3.5 w-3.5" />
-                        Pause
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {q.status === 'OPEN' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleTransition(q, 'pause')}
+                        >
+                          <Pause className="h-3.5 w-3.5" />
+                          Pause
+                        </Button>
+                      )}
+                      {q.status === 'PAUSED' && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleTransition(q, 'resume')}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Resume
+                        </Button>
+                      )}
+                      {q.status === 'CLOSED' && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleTransition(q, 'activate')}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Activate
+                        </Button>
+                      )}
+                      {q.status !== 'CLOSED' && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleTransition(q, 'close')}
+                        >
+                          <PowerOff className="h-3.5 w-3.5" />
+                          Close
+                        </Button>
+                      )}
+                    </div>
+                    <Link to={`/staff/queues/${q._id}`}>
+                      <Button variant="navy" size="sm">
+                        Open Console
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </Button>
-                    )}
-                    {q.status === 'PAUSED' && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleTransition(q, 'resume')}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Resume
-                      </Button>
-                    )}
-                    {q.status === 'CLOSED' && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleTransition(q, 'activate')}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Activate
-                      </Button>
-                    )}
-                    {q.status !== 'CLOSED' && (
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleTransition(q, 'close')}
-                      >
-                        <PowerOff className="h-3.5 w-3.5" />
-                        Close
-                      </Button>
-                    )}
+                    </Link>
                   </div>
                 </div>
               </Card>

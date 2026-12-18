@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AxiosError } from 'axios';
 import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -6,37 +8,57 @@ import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { SelectInput, TextInput } from '../../components/ui/FormFields';
 import { Modal } from '../../components/ui/Modal';
 import { TicketStatusBadge } from '../../components/ui/StatusBadge';
-import { Tabs } from '../../components/ui/Tabs';
-import { PLACEHOLDER_TICKETS } from '../../data/placeholderData';
-import type { Ticket, TicketStatus } from '../../types/domain';
+import { ticketApi } from '../../services/ticketApi';
+import type { ApiTicketDetail } from '../../types/api';
+import type { TicketStatus } from '../../types/domain';
 import { formatDurationSec, formatShortDateTime } from '../../utils/formatters';
 
 export function TicketHistoryPage() {
+  const navigate = useNavigate();
+  const [tickets, setTickets] = useState<ApiTicketDetail[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | TicketStatus>('ALL');
-  const [viewMode, setViewMode] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  const [selectedTicket, setSelectedTicket] = useState<ApiTicketDetail | null>(null);
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await ticketApi.getMyTickets();
+      setTickets([...data.activeTickets, ...data.historyTickets]);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setError(axiosErr.response?.data?.error?.message || 'Unable to fetch ticket history.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
 
   const filteredTickets = useMemo(() => {
-    if (viewMode === 'empty') return [];
     const query = search.trim().toLowerCase();
-    return PLACEHOLDER_TICKETS.filter((t) => {
+    return tickets.filter((t) => {
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
       if (!query) return true;
       return (
-        t.displayCode.toLowerCase().includes(query) ||
+        String(t.ticketNumber).includes(query) ||
         t.businessName.toLowerCase().includes(query) ||
         t.queueName.toLowerCase().includes(query)
       );
     });
-  }, [search, statusFilter, viewMode]);
+  }, [tickets, search, statusFilter]);
 
-  const columns: DataTableColumn<Ticket>[] = [
+  const columns: DataTableColumn<ApiTicketDetail>[] = [
     {
-      key: 'code',
-      header: 'Ticket',
+      key: 'number',
+      header: 'Ticket #',
       render: (row) => (
-        <span className="tabular-nums font-semibold text-[#0B162C]">{row.displayCode}</span>
+        <span className="tabular-nums font-semibold text-[#0B162C]">#{row.ticketNumber}</span>
       ),
     },
     {
@@ -51,21 +73,19 @@ export function TicketHistoryPage() {
     },
     {
       key: 'joined',
-      header: 'Issued',
+      header: 'Joined',
       render: (row) => (
         <span className="text-xs text-slate-600">{formatShortDateTime(row.joinedAt)}</span>
       ),
     },
     {
-      key: 'wait',
-      header: 'Wait Time',
+      key: 'est',
+      header: 'Position / Wait',
       render: (row) => (
-        <span className="tabular-nums text-xs font-medium text-slate-700">
-          {row.actualWaitSec
-            ? formatDurationSec(row.actualWaitSec)
-            : row.estimatedWaitSec
-              ? `~${formatDurationSec(row.estimatedWaitSec)}`
-              : '—'}
+        <span className="tabular-nums text-xs text-slate-700">
+          {row.status === 'WAITING' && row.queuePosition !== null
+            ? `#${row.queuePosition} (~${formatDurationSec(row.estimatedWaitSeconds)})`
+            : '—'}
         </span>
       ),
     },
@@ -76,7 +96,7 @@ export function TicketHistoryPage() {
     },
     {
       key: 'action',
-      header: 'Details',
+      header: 'Actions',
       align: 'right',
       render: (row) => (
         <Button
@@ -87,7 +107,7 @@ export function TicketHistoryPage() {
             setSelectedTicket(row);
           }}
         >
-          Inspect
+          Details
         </Button>
       ),
     },
@@ -95,23 +115,11 @@ export function TicketHistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0B162C]">Ticket History</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Review past and active visits, wait durations, and state transitions.
-          </p>
-        </div>
-        <Tabs
-          value={viewMode}
-          onChange={(v) => setViewMode(v as 'normal' | 'loading' | 'empty' | 'error')}
-          options={[
-            { id: 'normal', label: 'Data' },
-            { id: 'loading', label: 'Skeleton' },
-            { id: 'empty', label: 'Empty' },
-            { id: 'error', label: 'Error' },
-          ]}
-        />
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-[#0B162C]">Ticket History</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Review all active and past tickets issued to your account.
+        </p>
       </div>
 
       <Card>
@@ -121,7 +129,7 @@ export function TicketHistoryPage() {
             <TextInput
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by ticket code, business, or queue..."
+              placeholder="Search by ticket number, business, or queue..."
               className="pl-9"
             />
           </div>
@@ -134,9 +142,9 @@ export function TicketHistoryPage() {
               <option value="WAITING">Waiting</option>
               <option value="CALLED">Called</option>
               <option value="SERVING">Serving</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="SERVED">Served</option>
               <option value="SKIPPED">Skipped</option>
+              <option value="CANCELLED">Cancelled</option>
               <option value="NO_SHOW">No-Show</option>
             </SelectInput>
           </div>
@@ -147,68 +155,77 @@ export function TicketHistoryPage() {
         columns={columns}
         data={filteredTickets}
         keyExtractor={(row) => row.id}
-        isLoading={viewMode === 'loading'}
-        error={
-          viewMode === 'error'
-            ? 'Unable to fetch ticket history from server. Check network connection and retry.'
-            : null
-        }
-        onRetry={() => setViewMode('normal')}
-        emptyTitle="No ticket records match"
-        emptyDescription="Clear your search filter or join a queue to generate a new ticket."
-        emptyActionLabel="Reset View"
-        onEmptyAction={() => {
-          setViewMode('normal');
-          setStatusFilter('ALL');
-          setSearch('');
-        }}
+        isLoading={loading}
+        error={error}
+        onRetry={() => void loadHistory()}
+        emptyTitle="No ticket records found"
+        emptyDescription="Join an open queue to see your tickets here."
+        emptyActionLabel="Join Queue"
+        onEmptyAction={() => navigate('/customer/join')}
         onRowClick={(row) => setSelectedTicket(row)}
       />
 
       <Modal
         open={Boolean(selectedTicket)}
         onClose={() => setSelectedTicket(null)}
-        title={selectedTicket ? `Ticket ${selectedTicket.displayCode}` : ''}
+        title={selectedTicket ? `Ticket #${selectedTicket.ticketNumber}` : ''}
         subtitle={
           selectedTicket
             ? `${selectedTicket.businessName} · ${selectedTicket.queueName}`
             : undefined
         }
         footer={
-          <Button variant="outline" onClick={() => setSelectedTicket(null)}>
-            Close
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => setSelectedTicket(null)}>
+              Close
+            </Button>
+            {selectedTicket && (
+              <Button
+                variant="primary"
+                onClick={() => navigate(`/customer/tickets/${selectedTicket.id}`)}
+              >
+                Open Pass
+              </Button>
+            )}
+          </>
         }
       >
         {selectedTicket && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-              <span className="text-slate-600">Current Status</span>
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Status</span>
               <TicketStatusBadge status={selectedTicket.status} />
             </div>
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                State Transition Audit
-              </p>
-              <div className="space-y-2">
-                {selectedTicket.stateHistory.map((entry, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-900">
-                        {entry.from ? `${entry.from} → ${entry.to}` : entry.to}
-                      </span>
-                      <p className="text-slate-500">Actor: {entry.actor}</p>
-                    </div>
-                    <span className="tabular-nums text-slate-500">
-                      {formatShortDateTime(entry.at)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Joined</span>
+              <span className="tabular-nums text-slate-900">
+                {formatShortDateTime(selectedTicket.joinedAt)}
+              </span>
             </div>
+            {selectedTicket.calledAt && (
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Called</span>
+                <span className="tabular-nums text-slate-900">
+                  {formatShortDateTime(selectedTicket.calledAt)}
+                </span>
+              </div>
+            )}
+            {selectedTicket.servingStartedAt && (
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Serving Started</span>
+                <span className="tabular-nums text-slate-900">
+                  {formatShortDateTime(selectedTicket.servingStartedAt)}
+                </span>
+              </div>
+            )}
+            {selectedTicket.servedAt && (
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Served</span>
+                <span className="tabular-nums text-slate-900">
+                  {formatShortDateTime(selectedTicket.servedAt)}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </Modal>

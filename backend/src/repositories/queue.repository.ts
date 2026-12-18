@@ -57,4 +57,21 @@ export class QueueRepository extends BaseRepository<QueueDocument> {
       )
       .exec();
   }
+
+  /**
+   * Conditionally & atomically allocates the next sequential ticket number ONLY
+   * when the queue status is OPEN. Prevents race conditions with pause/close.
+   */
+  async incrementTicketCounterIfOpenAtomic(
+    queueId: string,
+    session?: ClientSession
+  ): Promise<QueueDocument | null> {
+    return this.model
+      .findOneAndUpdate(
+        { _id: queueId, status: 'OPEN' },
+        { $inc: { currentTicketCounter: 1 } },
+        { new: true, session }
+      )
+      .exec();
+  }
 }

@@ -50,6 +50,9 @@ export interface EnvConfig {
   jwtRefreshExpiresIn: string;
   jwtRefreshDays: number;
   bcryptSaltRounds: number;
+  defaultFallbackServiceTimeSec: number;
+  rollingHistoryMinSamples: number;
+  rollingHistoryWindow: number;
   mlServiceUrl: string;
   mlInternalApiKey: string;
 }
@@ -65,6 +68,21 @@ export const env: EnvConfig = {
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
   jwtRefreshDays: parseDurationDays(process.env.JWT_REFRESH_EXPIRES_IN, 7),
   bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, 12, 'BCRYPT_SALT_ROUNDS'),
+  defaultFallbackServiceTimeSec: parsePositiveInt(
+    process.env.DEFAULT_FALLBACK_SERVICE_TIME_SEC,
+    300,
+    'DEFAULT_FALLBACK_SERVICE_TIME_SEC'
+  ),
+  rollingHistoryMinSamples: parsePositiveInt(
+    process.env.ROLLING_HISTORY_MIN_SAMPLES,
+    3,
+    'ROLLING_HISTORY_MIN_SAMPLES'
+  ),
+  rollingHistoryWindow: parsePositiveInt(
+    process.env.ROLLING_HISTORY_WINDOW,
+    20,
+    'ROLLING_HISTORY_WINDOW'
+  ),
   mlServiceUrl: process.env.ML_SERVICE_URL?.trim() || 'http://localhost:8000',
   mlInternalApiKey: process.env.ML_INTERNAL_API_KEY?.trim() || '',
 };

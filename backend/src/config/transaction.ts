@@ -30,12 +30,12 @@ const isTransientTransactionError = (err: unknown): boolean => {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Executes a multi-document MongoDB ACID transaction with bounded retry
+ * Executes a multi-document MongoDB ACID transaction with jittered retry
  * on transient write conflicts. Requires a MongoDB Replica Set.
  */
 export const runInTransaction = async <T>(
   operation: (session: ClientSession) => Promise<T>,
-  maxRetries = 3
+  maxRetries = 10
 ): Promise<T> => {
   const hasReplicaSet = await checkReplicaSetSupport();
   if (!hasReplicaSet) {
@@ -61,7 +61,8 @@ export const runInTransaction = async <T>(
     } catch (err) {
       lastError = err;
       if (isTransientTransactionError(err) && attempt < maxRetries) {
-        await sleep(40 * attempt);
+        const backoffMs = Math.min(250, 25 * attempt) + Math.floor(Math.random() * 40);
+        await sleep(backoffMs);
         continue;
       }
       throw err;

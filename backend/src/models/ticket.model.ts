@@ -12,6 +12,7 @@ export interface ITicket {
   status: TicketStatus;
   joinedAt: Date;
   calledAt: Date | null;
+  servingStartedAt: Date | null;
   servedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -58,6 +59,10 @@ const ticketSchema = new Schema<TicketDocument>(
       type: Date,
       default: null,
     },
+    servingStartedAt: {
+      type: Date,
+      default: null,
+    },
     servedAt: {
       type: Date,
       default: null,
@@ -83,6 +88,18 @@ ticketSchema.index(
     name: 'uniq_active_customer_ticket_per_queue',
     partialFilterExpression: {
       status: { $in: [...ACTIVE_TICKET_STATUSES] },
+    },
+  }
+);
+
+// Enforce at most one SERVING ticket per queue at the database level.
+ticketSchema.index(
+  { queueId: 1 },
+  {
+    unique: true,
+    name: 'uniq_single_serving_ticket_per_queue',
+    partialFilterExpression: {
+      status: 'SERVING',
     },
   }
 );

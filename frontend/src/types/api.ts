@@ -1,10 +1,50 @@
-import type { QueueStatus } from './domain';
+import type { QueueStatus, TicketStatus } from './domain';
 
 export interface OperatingHour {
   dayOfWeek: number;
   openTime: string;
   closeTime: string;
   isClosed: boolean;
+}
+
+export type EstimationSource = 'ROLLING_AVERAGE' | 'FALLBACK_DEFAULT';
+
+export interface ApiTicketDetail {
+  id: string;
+  queueId: string;
+  queueName: string;
+  queueStatus: QueueStatus;
+  businessId: string;
+  businessName: string;
+  businessAddress: string;
+  customerId: string;
+  customerName?: string;
+  customerEmail?: string;
+  ticketNumber: number;
+  status: TicketStatus;
+  joinedAt: string;
+  calledAt: string | null;
+  servingStartedAt: string | null;
+  servedAt: string | null;
+  queuePosition: number | null;
+  peopleAhead: number | null;
+  estimatedWaitSeconds: number;
+  estimationSource: EstimationSource;
+  effectiveServiceTimeSec: number;
+  nowServingTicketNumber: number | null;
+}
+
+export interface ApiCustomerTicketsResponse {
+  activeTickets: ApiTicketDetail[];
+  historyTickets: ApiTicketDetail[];
+}
+
+export interface ApiQueueTicketsResponse {
+  queue: ApiQueue;
+  nowServing: ApiTicketDetail | null;
+  effectiveServiceTimeSec: number;
+  estimationSource: EstimationSource;
+  tickets: ApiTicketDetail[];
 }
 
 export interface ApiBusiness {

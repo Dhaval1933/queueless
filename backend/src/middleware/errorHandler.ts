@@ -88,10 +88,17 @@ export const errorHandler = (
   } else if (isMongoDuplicateError(err)) {
     statusCode = 409;
     const isActiveTicketDup = err.message.includes('uniq_active_customer_ticket_per_queue');
-    code = isActiveTicketDup ? 'DUPLICATE_ACTIVE_TICKET' : 'DUPLICATE_KEY';
-    message = isActiveTicketDup
-      ? 'Customer already has an active ticket in this queue'
-      : 'A record with the same unique value already exists';
+    const isServingDup = err.message.includes('uniq_single_serving_ticket_per_queue');
+    if (isActiveTicketDup) {
+      code = 'DUPLICATE_ACTIVE_TICKET';
+      message = 'Customer already has an active ticket in this queue';
+    } else if (isServingDup) {
+      code = 'QUEUE_ALREADY_SERVING';
+      message = 'Another ticket is currently being served in this queue';
+    } else {
+      code = 'DUPLICATE_KEY';
+      message = 'A record with the same unique value already exists';
+    }
     details = err.keyValue;
   } else if (isJsonSyntaxError(err)) {
     statusCode = 400;

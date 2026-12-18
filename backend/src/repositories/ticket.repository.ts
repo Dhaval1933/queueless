@@ -1,4 +1,4 @@
-import type { ClientSession, UpdateQuery } from 'mongoose';
+import type { ClientSession, FilterQuery, UpdateQuery } from 'mongoose';
 import { ACTIVE_TICKET_STATUSES, type TicketStatus } from '../constants/enums';
 import { Ticket, type TicketDocument } from '../models';
 import { BaseRepository } from './base.repository';
@@ -21,6 +21,65 @@ export class TicketRepository extends BaseRepository<TicketDocument> {
       },
       session
     );
+  }
+
+  async findByCustomerId(customerId: string): Promise<TicketDocument[]> {
+    return this.model
+      .find({ customerId })
+      .populate({
+        path: 'queueId',
+        select: 'name description status averageServiceTime currentTicketCounter businessId',
+        populate: {
+          path: 'businessId',
+          select: 'name address',
+        },
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  async findQueueTickets(queueId: string, status?: TicketStatus): Promise<TicketDocument[]> {
+    const filter: FilterQuery<TicketDocument> = { queueId };
+    if (status) {
+      filter.status = status;
+    }
+    return this.model
+      .find(filter)
+      .populate('customerId', 'name email')
+      .sort({ ticketNumber: 1 })
+      .exec();
+  }
+
+  async countWaitingAhead(
+    queueId: string,
+    ticketNumber: number,
+    session?: ClientSession
+  ): Promise<number> {
+    return this.model
+      .countDocuments({
+        queueId,
+        status: 'WAITING',
+        ticketNumber: { $lt: ticketNumber },
+      })
+      .session(session ?? null)
+      .exec();
+  }
+
+  async countActiveInProgress(queueId: string, session?: ClientSession): Promise<number> {
+    return this.model
+      .countDocuments({
+        queueId,
+        status: { $in: ['CALLED', 'SERVING'] },
+      })
+      .session(session ?? null)
+      .exec();
+  }
+
+  async findCurrentlyServing(queueId: string): Promise<TicketDocument | null> {
+    return this.model
+      .findOne({ queueId, status: 'SERVING' })
+      .populate('customerId', 'name email')
+      .exec();
   }
 
   /**

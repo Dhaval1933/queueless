@@ -9,6 +9,11 @@ import {
   resumeQueue,
   updateQueue,
 } from '../controllers/queue.controller';
+import {
+  callNextTicket,
+  joinQueue,
+  listQueueTickets,
+} from '../controllers/ticket.controller';
 import { authenticate } from '../middleware/authenticate';
 import { authorizeQueueAccess } from '../middleware/authorizeQueue';
 import { authorizeRoles } from '../middleware/authorizeRole';
@@ -18,6 +23,7 @@ import {
   queueIdParamSchema,
   updateQueueSchema,
 } from '../validations/queue.validation';
+import { listQueueTicketsQuerySchema } from '../validations/ticket.validation';
 
 const router = Router();
 
@@ -81,6 +87,33 @@ router.post(
   validateRequest({ params: queueIdParamSchema }),
   authorizeQueueAccess(),
   closeQueue
+);
+
+// Ticket generation & queue ticket operations
+router.post(
+  '/:queueId/tickets',
+  authenticate,
+  authorizeRoles('CUSTOMER'),
+  validateRequest({ params: queueIdParamSchema }),
+  joinQueue
+);
+
+router.get(
+  '/:queueId/tickets',
+  authenticate,
+  authorizeRoles('ADMIN', 'STAFF'),
+  validateRequest({ params: queueIdParamSchema, query: listQueueTicketsQuerySchema }),
+  authorizeQueueAccess(),
+  listQueueTickets
+);
+
+router.post(
+  '/:queueId/call-next',
+  authenticate,
+  authorizeRoles('ADMIN', 'STAFF'),
+  validateRequest({ params: queueIdParamSchema }),
+  authorizeQueueAccess(),
+  callNextTicket
 );
 
 export default router;

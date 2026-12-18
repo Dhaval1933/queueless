@@ -32,7 +32,7 @@ const PORTAL_NAV: Record<WorkspacePortal, { title: string; items: NavItem[] }> =
     items: [
       { label: 'Dashboard', to: '/customer', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
       { label: 'Join Queue', to: '/customer/join', icon: <QrCode className="h-4 w-4" /> },
-      { label: 'Digital Ticket', to: '/customer/tickets/tkt-101', icon: <Ticket className="h-4 w-4" /> },
+      { label: 'Digital Ticket', to: '/customer/ticket', icon: <Ticket className="h-4 w-4" /> },
       { label: 'Ticket History', to: '/customer/history', icon: <Clock className="h-4 w-4" /> },
     ],
   },
@@ -40,7 +40,7 @@ const PORTAL_NAV: Record<WorkspacePortal, { title: string; items: NavItem[] }> =
     title: 'Staff Operations',
     items: [
       { label: 'Staff Dashboard', to: '/staff', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-      { label: 'Queue Console', to: '/staff/queues/q-101', icon: <ListChecks className="h-4 w-4" /> },
+      { label: 'Queue Console', to: '/staff/queues', icon: <ListChecks className="h-4 w-4" /> },
       { label: 'Waiting List', to: '/staff/waiting', icon: <Users className="h-4 w-4" /> },
     ],
   },

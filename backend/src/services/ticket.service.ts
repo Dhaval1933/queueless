@@ -1,0 +1,393 @@
+import mongoose, { type Types } from 'mongoose';
+import type { QueueEventType, TicketStatus } from '../constants/enums';
+import { AppError } from '../middleware/errorHandler';
+import { Queue, Ticket, type TicketDocument } from '../models';
+import {
+  queueEventRepository,
+  queueRepository,
+  serviceHistoryRepository,
+  ticketRepository,
+} from '../repositories';
+import { BaseService } from './base.service';
+import { assertValidTicketTransition } from './ticketStateMachine';
+import { waitTimeService, type EstimationSource } from './waitTime.service';
+
+export interface TicketDetailDto {
+  id: string;
+  queueId: string;
+  queueName: string;
+  queueStatus: string;
+  businessId: string;
+  businessName: string;
+  businessAddress: string;
+  customerId: string;
+  customerName?: string;
+  customerEmail?: string;
+  ticketNumber: number;
+  status: TicketStatus;
+  joinedAt: Date;
+  calledAt: Date | null;
+  servingStartedAt: Date | null;
+  servedAt: Date | null;
+  queuePosition: number | null;
+  peopleAhead: number | null;
+  estimatedWaitSeconds: number;
+  estimationSource: EstimationSource;
+  effectiveServiceTimeSec: number;
+  nowServingTicketNumber: number | null;
+}
+
+export class TicketService extends BaseService {
+  private async hydrateTicket(ticket: TicketDocument): Promise<TicketDetailDto> {
+    const rawQueueId =
+      typeof ticket.queueId === 'object' && '_id' in ticket.queueId
+        ? String((ticket.queueId as { _id: Types.ObjectId })._id)
+        : String(ticket.queueId);
+
+    const queue = this.assertFound(
+      await Queue.findById(rawQueueId).populate('businessId', 'name address').exec(),
+      'Queue'
+    );
+    const bizObj = queue.businessId as unknown as {
+      _id: Types.ObjectId;
+      name: string;
+      address: string;
+    };
+
+    const [estimate, nowServing] = await Promise.all([
+      waitTimeService.computeTicketEstimate(
+        {
+          queueId: rawQueueId,
+          ticketNumber: ticket.ticketNumber,
+          status: ticket.status,
+        },
+        queue.averageServiceTime
+      ),
+      ticketRepository.findCurrentlyServing(rawQueueId),
+    ]);
+
+    const customerPopulated =
+      typeof ticket.customerId === 'object' && 'name' in ticket.customerId
+        ? (ticket.customerId as unknown as { _id: Types.ObjectId; name: string; email: string })
+        : null;
+
+    return {
+      id: String(ticket._id),
+      queueId: rawQueueId,
+      queueName: queue.name,
+      queueStatus: queue.status,
+      businessId: String(bizObj._id),
+      businessName: bizObj.name,
+      businessAddress: bizObj.address,
+      customerId: customerPopulated ? String(customerPopulated._id) : String(ticket.customerId),
+      ...(customerPopulated
+        ? { customerName: customerPopulated.name, customerEmail: customerPopulated.email }
+        : {}),
+      ticketNumber: ticket.ticketNumber,
+      status: ticket.status,
+      joinedAt: ticket.joinedAt,
+      calledAt: ticket.calledAt,
+      servingStartedAt: ticket.servingStartedAt,
+      servedAt: ticket.servedAt,
+      queuePosition: estimate.queuePosition,
+      peopleAhead: estimate.peopleAhead,
+      estimatedWaitSeconds: estimate.estimatedWaitSeconds,
+      estimationSource: estimate.estimationSource,
+      effectiveServiceTimeSec: estimate.effectiveServiceTimeSec,
+      nowServingTicketNumber: nowServing ? nowServing.ticketNumber : null,
+    };
+  }
+
+  async joinQueue(queueId: string, customerId: string): Promise<TicketDetailDto> {
+    const createdTicket = await this.withTransaction(async (session) => {
+      // Conditionally & atomically allocate next sequential number ONLY if queue is OPEN.
+      const updatedQueue = await queueRepository.incrementTicketCounterIfOpenAtomic(
+        queueId,
+        session
+      );
+
+      if (!updatedQueue) {
+        const existingQueue = await queueRepository.findById(queueId, session);
+        if (!existingQueue) {
+          throw new AppError('Queue not found', 404, 'NOT_FOUND');
+        }
+        throw new AppError(
+          `Queue is currently ${existingQueue.status} and not accepting new tickets`,
+          409,
+          'QUEUE_NOT_OPEN'
+        );
+      }
+
+      const now = new Date();
+      const [ticket] = await Ticket.create(
+        [
+          {
+            queueId: new mongoose.Types.ObjectId(queueId),
+            customerId: new mongoose.Types.ObjectId(customerId),
+            ticketNumber: updatedQueue.currentTicketCounter,
+            status: 'WAITING',
+            joinedAt: now,
+          },
+        ],
+        { session }
+      );
+
+      await queueEventRepository.recordEvent(
+        {
+          queueId,
+          ticketId: ticket._id as Types.ObjectId,
+          eventType: 'TICKET_JOINED',
+          performedBy: customerId,
+          metadata: { ticketNumber: ticket.ticketNumber },
+        },
+        session
+      );
+
+      return ticket;
+    });
+
+    return this.hydrateTicket(createdTicket);
+  }
+
+  async getTicketDetails(ticketId: string): Promise<TicketDetailDto> {
+    const ticket = this.assertFound(
+      await Ticket.findById(ticketId).populate('customerId', 'name email').exec(),
+      'Ticket'
+    );
+    return this.hydrateTicket(ticket);
+  }
+
+  async getCustomerTickets(customerId: string): Promise<{
+    activeTickets: TicketDetailDto[];
+    historyTickets: TicketDetailDto[];
+  }> {
+    const tickets = await ticketRepository.findByCustomerId(customerId);
+    const hydrated = await Promise.all(tickets.map((t) => this.hydrateTicket(t)));
+
+    const activeSet = new Set<TicketStatus>(['WAITING', 'CALLED', 'SERVING']);
+    return {
+      activeTickets: hydrated.filter((t) => activeSet.has(t.status)),
+      historyTickets: hydrated.filter((t) => !activeSet.has(t.status)),
+    };
+  }
+
+  async listQueueTickets(queueId: string, status?: TicketStatus) {
+    const queue = this.assertFound(
+      await Queue.findById(queueId).populate('businessId', 'name address').exec(),
+      'Queue'
+    );
+    const [tickets, nowServing, duration] = await Promise.all([
+      ticketRepository.findQueueTickets(queueId, status),
+      ticketRepository.findCurrentlyServing(queueId),
+      waitTimeService.getEffectiveServiceDuration(queueId, queue.averageServiceTime),
+    ]);
+
+    const hydratedTickets = await Promise.all(tickets.map((t) => this.hydrateTicket(t)));
+
+    return {
+      queue,
+      nowServing: nowServing ? await this.hydrateTicket(nowServing) : null,
+      effectiveServiceTimeSec: duration.serviceTimeSec,
+      estimationSource: duration.source,
+      tickets: hydratedTickets,
+    };
+  }
+
+  async callNextTicket(queueId: string, staffUserId: string): Promise<TicketDetailDto> {
+    const claimed = await this.withTransaction(async (session) => {
+      const queue = this.assertFound(await queueRepository.findById(queueId, session), 'Queue');
+      if (queue.status === 'CLOSED') {
+        throw new AppError(
+          'Cannot call next ticket on a CLOSED queue',
+          409,
+          'QUEUE_CLOSED'
+        );
+      }
+
+      const now = new Date();
+      const nextTicket = await ticketRepository.claimNextWaitingAtomic(queueId, now, session);
+      if (!nextTicket) {
+        throw new AppError('No waiting tickets in this queue', 404, 'NO_WAITING_TICKETS');
+      }
+
+      await queueEventRepository.recordEvent(
+        {
+          queueId,
+          ticketId: nextTicket._id as Types.ObjectId,
+          eventType: 'TICKET_CALLED',
+          performedBy: staffUserId,
+          metadata: { ticketNumber: nextTicket.ticketNumber },
+        },
+        session
+      );
+
+      return nextTicket;
+    });
+
+    return this.getTicketDetails(String(claimed._id));
+  }
+
+  async startServing(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
+    const updated = await this.withTransaction(async (session) => {
+      const existing = this.assertFound(
+        await ticketRepository.findById(ticketId, session),
+        'Ticket'
+      );
+      assertValidTicketTransition(existing.status, 'SERVING');
+
+      const now = new Date();
+      const serving = await ticketRepository.transitionStatusAtomic(
+        ticketId,
+        ['CALLED'],
+        { $set: { status: 'SERVING', servingStartedAt: now } },
+        session
+      );
+
+      if (!serving) {
+        throw new AppError(
+          'Ticket could not transition to SERVING due to a concurrent state change',
+          409,
+          'INVALID_TICKET_TRANSITION'
+        );
+      }
+
+      await queueEventRepository.recordEvent(
+        {
+          queueId: serving.queueId,
+          ticketId: serving._id as Types.ObjectId,
+          eventType: 'TICKET_SERVING',
+          performedBy: staffUserId,
+          metadata: { ticketNumber: serving.ticketNumber },
+        },
+        session
+      );
+
+      return serving;
+    });
+
+    return this.getTicketDetails(String(updated._id));
+  }
+
+  async markServed(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
+    const updated = await this.withTransaction(async (session) => {
+      const existing = this.assertFound(
+        await ticketRepository.findById(ticketId, session),
+        'Ticket'
+      );
+      assertValidTicketTransition(existing.status, 'SERVED');
+
+      const now = new Date();
+      const served = await ticketRepository.transitionStatusAtomic(
+        ticketId,
+        ['SERVING'],
+        { $set: { status: 'SERVED', servedAt: now } },
+        session
+      );
+
+      if (!served) {
+        throw new AppError(
+          'Ticket could not transition to SERVED due to a concurrent state change',
+          409,
+          'INVALID_TICKET_TRANSITION'
+        );
+      }
+
+      const startRef = existing.servingStartedAt ?? existing.calledAt ?? now;
+      const waitingDuration = Math.max(
+        0,
+        Math.round((startRef.getTime() - existing.joinedAt.getTime()) / 1000)
+      );
+      const serviceDuration = Math.max(
+        0,
+        Math.round((now.getTime() - startRef.getTime()) / 1000)
+      );
+
+      await serviceHistoryRepository.create(
+        {
+          queueId: existing.queueId,
+          ticketId: existing._id as Types.ObjectId,
+          waitingDuration,
+          serviceDuration,
+        },
+        session
+      );
+
+      await waitTimeService.recalculateQueueRollingAverage(String(existing.queueId), session);
+
+      await queueEventRepository.recordEvent(
+        {
+          queueId: existing.queueId,
+          ticketId: existing._id as Types.ObjectId,
+          eventType: 'TICKET_SERVED',
+          performedBy: staffUserId,
+          metadata: { waitingDuration, serviceDuration },
+        },
+        session
+      );
+
+      return served;
+    });
+
+    return this.getTicketDetails(String(updated._id));
+  }
+
+  private async simpleTransition(
+    ticketId: string,
+    actorId: string,
+    expectedFrom: TicketStatus,
+    targetStatus: TicketStatus,
+    eventType: QueueEventType
+  ): Promise<TicketDetailDto> {
+    const updated = await this.withTransaction(async (session) => {
+      const existing = this.assertFound(
+        await ticketRepository.findById(ticketId, session),
+        'Ticket'
+      );
+      assertValidTicketTransition(existing.status, targetStatus);
+
+      const transitioned = await ticketRepository.transitionStatusAtomic(
+        ticketId,
+        [expectedFrom],
+        { $set: { status: targetStatus } },
+        session
+      );
+
+      if (!transitioned) {
+        throw new AppError(
+          `Ticket could not transition to ${targetStatus} due to a concurrent state change`,
+          409,
+          'INVALID_TICKET_TRANSITION'
+        );
+      }
+
+      await queueEventRepository.recordEvent(
+        {
+          queueId: existing.queueId,
+          ticketId: existing._id as Types.ObjectId,
+          eventType,
+          performedBy: actorId,
+          metadata: { from: expectedFrom, to: targetStatus },
+        },
+        session
+      );
+
+      return transitioned;
+    });
+
+    return this.getTicketDetails(String(updated._id));
+  }
+
+  async skipTicket(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
+    return this.simpleTransition(ticketId, staffUserId, 'CALLED', 'SKIPPED', 'TICKET_SKIPPED');
+  }
+
+  async markNoShow(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
+    return this.simpleTransition(ticketId, staffUserId, 'CALLED', 'NO_SHOW', 'TICKET_NO_SHOW');
+  }
+
+  async cancelTicket(ticketId: string, actorId: string): Promise<TicketDetailDto> {
+    return this.simpleTransition(ticketId, actorId, 'WAITING', 'CANCELLED', 'TICKET_CANCELLED');
+  }
+}
+
+export const ticketService = new TicketService();

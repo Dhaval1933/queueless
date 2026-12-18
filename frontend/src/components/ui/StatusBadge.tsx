@@ -11,6 +11,7 @@ const TICKET_STATUS_MAP: Record<TicketStatus, { label: string; tone: BadgeTone }
   WAITING: { label: 'Waiting', tone: 'info' },
   CALLED: { label: 'Called', tone: 'warning' },
   SERVING: { label: 'Serving', tone: 'navy' },
+  SERVED: { label: 'Served', tone: 'success' },
   COMPLETED: { label: 'Completed', tone: 'success' },
   SKIPPED: { label: 'Skipped', tone: 'neutral' },
   NO_SHOW: { label: 'No-Show', tone: 'danger' },

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AxiosError } from 'axios';
-import { ArrowLeft, Clock, Info } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { QrCodePreview } from '../../components/ui/QrCodePreview';
@@ -115,13 +116,18 @@ export function PublicQueueInfoPage() {
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <Card title="Queue Identifier" subtitle="Ready for Stage 6 ticket issuance">
+          <Card title="Join Virtually" subtitle="Reserve your place in this queue">
             <div className="flex flex-col items-center text-center">
               <QrCodePreview value={queue._id} size={160} label={queue.name} />
-              <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-                <Info className="h-3.5 w-3.5 shrink-0 text-[#2558B8]" />
-                Ticket generation activates in Stage 6.
+              <p className="mt-4 text-xs text-slate-500">
+                Receive an atomic ticket number, live queue position, and estimated waiting time.
               </p>
+              <Link to={`/customer/join/${queue._id}`} className="mt-5 w-full">
+                <Button variant="primary" size="lg" className="w-full" disabled={queue.status !== 'OPEN'}>
+                  Join This Queue
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
             </div>
           </Card>
         </div>

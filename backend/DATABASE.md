@@ -72,6 +72,7 @@ erDiagram
 | `status` | `String` | Enum: `WAITING \| CALLED \| SERVING \| SERVED \| SKIPPED \| CANCELLED \| NO_SHOW`, default `WAITING` |
 | `joinedAt` | `Date` | Required, default `Date.now` |
 | `calledAt` | `Date \| null` | Default `null` |
+| `servingStartedAt` | `Date \| null` | Default `null` |
 | `servedAt` | `Date \| null` | Default `null` |
 | `createdAt`, `updatedAt` | `Date` | Managed by Mongoose `timestamps: true` |
 
@@ -115,6 +116,7 @@ Clean numerical training & analytics records written upon ticket completion.
 | `queues` | `{ businessId: 1, status: 1 }` | `idx_queue_business_status` | Public open-queue queries |
 | `queues` | `{ status: 1, createdAt: -1 }` | `idx_queue_active_status` | Global active-queues listing |
 | `tickets` | `{ queueId: 1, customerId: 1 }` | `unique: true`, **`partialFilterExpression: { status: { $in: ["WAITING", "CALLED", "SERVING"] } }`** | **Prevents duplicate active tickets per customer per queue**, while allowing re-join once a ticket reaches `SERVED`, `CANCELLED`, `NO_SHOW`, or `SKIPPED` |
+| `tickets` | `{ queueId: 1 }` | `unique: true`, **`partialFilterExpression: { status: "SERVING" }`** | **Enforces at most one `SERVING` ticket per queue** |
 | `tickets` | `{ queueId: 1, ticketNumber: 1 }` | `unique: true` | Guarantees strictly unique sequence numbers per queue |
 | `tickets` | `{ queueId: 1, status: 1, ticketNumber: 1 }` | `idx_queue_status_call_next` | Powers atomic FIFO `Call Next` (`findOneAndUpdate`) and waiting count queries |
 | `tickets` | `{ customerId: 1, createdAt: -1 }` | `idx_customer_ticket_history` | Fast customer history pagination |

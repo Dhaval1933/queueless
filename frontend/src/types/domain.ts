@@ -6,6 +6,7 @@ export type TicketStatus =
   | 'WAITING'
   | 'CALLED'
   | 'SERVING'
+  | 'SERVED'
   | 'COMPLETED'
   | 'SKIPPED'
   | 'NO_SHOW'
