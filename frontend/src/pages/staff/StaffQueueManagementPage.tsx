@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import {
@@ -17,8 +17,13 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SelectInput } from '../../components/ui/FormFields';
 import { SkeletonCard } from '../../components/ui/Skeleton';
-import { QueueStatusBadge, TicketStatusBadge } from '../../components/ui/StatusBadge';
+import {
+  EstimationSourceBadge,
+  QueueStatusBadge,
+  TicketStatusBadge,
+} from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
+import { useQueueRealtime } from '../../hooks/useSocket';
 import { queueApi } from '../../services/queueApi';
 import { ticketApi } from '../../services/ticketApi';
 import type { ApiQueue, ApiQueueTicketsResponse, ApiTicketDetail } from '../../types/api';
@@ -35,6 +40,7 @@ export function StaffQueueManagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const syncTimerRef = useRef<number | null>(null);
 
   const loadQueueState = useCallback(async (targetQueueId: string, silent = false) => {
     if (!silent) setLoading(true);
@@ -77,15 +83,27 @@ export function StaffQueueManagementPage() {
 
   useEffect(() => {
     void loadInitial();
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
   }, [loadInitial]);
 
-  useEffect(() => {
+  const scheduleQueueSync = useCallback(() => {
     if (!selectedQueueId) return;
-    const timer = window.setInterval(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
       void loadQueueState(selectedQueueId, true);
-    }, 5000);
-    return () => window.clearInterval(timer);
+    }, 120);
   }, [selectedQueueId, loadQueueState]);
+
+  useQueueRealtime(selectedQueueId || null, () => {
+    scheduleQueueSync();
+  });
 
   const runAction = async (fn: () => Promise<unknown>, successTitle: string) => {
     if (!selectedQueueId) return;
@@ -201,6 +219,29 @@ export function StaffQueueManagementPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left Operational Controls */}
         <div className="space-y-6 lg:col-span-7">
+          {queueData?.queueWaitEstimate && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C9DCF6] bg-[#EEF4FC]/70 px-4 py-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1D4696]">
+                    Queue-Wide Wait Estimate (New Join)
+                  </span>
+                  <EstimationSourceBadge
+                    source={queueData.queueWaitEstimate.estimationSource}
+                    modelVersion={queueData.queueWaitEstimate.modelVersion}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  {queueData.queueWaitEstimate.peopleAheadForNewJoin} active ahead ·{' '}
+                  {queueData.queueWaitEstimate.activeStaffCount} assigned staff · Estimate only
+                </p>
+              </div>
+              <p className="tabular-nums text-xl font-bold text-[#0B162C]">
+                ~{formatDurationSec(queueData.queueWaitEstimate.estimatedWaitSeconds)}
+              </p>
+            </div>
+          )}
+
           <Card
             title="Now Serving"
             subtitle="Only one SERVING ticket is permitted per queue"

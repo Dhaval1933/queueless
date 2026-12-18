@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, ExternalLink, LogOut, Menu } from 'lucide-react';
 import { PLACEHOLDER_NOTIFICATIONS } from '../../data/placeholderData';
 import { useAuth } from '../../hooks/useAuth';
+import { NetworkDiagnosticsPill } from '../diagnostics/NetworkDiagnosticsBar';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import type { WorkspacePortal } from './Sidebar';
@@ -50,6 +51,8 @@ export function WorkspaceNavbar({ portal, onOpenMobileSidebar }: WorkspaceNavbar
         </div>
 
         <div className="flex items-center gap-2.5 sm:gap-3">
+          <NetworkDiagnosticsPill />
+
           {user && (
             <Badge tone="info" className="hidden sm:inline-flex">
               {user.role}

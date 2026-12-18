@@ -1,4 +1,5 @@
 import { Badge, type BadgeTone } from './Badge';
+import type { EstimationSource } from '../../types/api';
 import type { LoadTier, PredictionSource, QueueStatus, TicketStatus } from '../../types/domain';
 
 const QUEUE_STATUS_MAP: Record<QueueStatus, { label: string; tone: BadgeTone }> = {
@@ -54,4 +55,24 @@ export function PredictionSourceBadge({ source }: { source: PredictionSource }) 
   ) : (
     <Badge tone="neutral">Heuristic ETA</Badge>
   );
+}
+
+export function EstimationSourceBadge({
+  source,
+  modelVersion,
+}: {
+  source: EstimationSource;
+  modelVersion?: string | null;
+}) {
+  if (source === 'ML_MODEL') {
+    return (
+      <Badge tone="info">
+        {modelVersion ? `ML Estimate (${modelVersion})` : 'ML Estimate'}
+      </Badge>
+    );
+  }
+  if (source === 'ROLLING_AVERAGE') {
+    return <Badge tone="neutral">Rolling Avg Estimate</Badge>;
+  }
+  return <Badge tone="neutral">Default Estimate</Badge>;
 }

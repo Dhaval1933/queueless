@@ -5,6 +5,8 @@ import {
   type TicketStatus,
 } from '../constants/enums';
 
+export type PredictionSourceValue = 'ML_MODEL' | 'ROLLING_AVERAGE' | 'FALLBACK_DEFAULT';
+
 export interface ITicket {
   queueId: Types.ObjectId;
   customerId: Types.ObjectId;
@@ -14,6 +16,9 @@ export interface ITicket {
   calledAt: Date | null;
   servingStartedAt: Date | null;
   servedAt: Date | null;
+  predictedWaitSeconds?: number | null;
+  predictionSource?: PredictionSourceValue | null;
+  predictionModelVersion?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -67,6 +72,21 @@ const ticketSchema = new Schema<TicketDocument>(
       type: Date,
       default: null,
     },
+    predictedWaitSeconds: {
+      type: Number,
+      default: null,
+      min: [0, 'predictedWaitSeconds cannot be negative'],
+    },
+    predictionSource: {
+      type: String,
+      enum: ['ML_MODEL', 'ROLLING_AVERAGE', 'FALLBACK_DEFAULT'],
+      default: null,
+    },
+    predictionModelVersion: {
+      type: String,
+      default: null,
+      trim: true,
+    },
   },
   {
     timestamps: true,
@@ -115,6 +135,10 @@ ticketSchema.index(
 ticketSchema.index(
   { customerId: 1, createdAt: -1 },
   { name: 'idx_customer_ticket_history' }
+);
+ticketSchema.index(
+  { queueId: 1, joinedAt: -1, status: 1 },
+  { name: 'idx_ticket_queue_joined_status' }
 );
 
 export const Ticket: Model<TicketDocument> = model<TicketDocument>('Ticket', ticketSchema);

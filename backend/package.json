@@ -13,7 +13,10 @@
     "verify:auth": "tsx src/scripts/verifyAuth.ts",
     "verify:business-queue": "tsx src/scripts/verifyBusinessQueue.ts",
     "verify:tickets": "tsx src/scripts/verifyTickets.ts",
-    "verify:qr": "tsx src/scripts/verifyQr.ts"
+    "verify:qr": "tsx src/scripts/verifyQr.ts",
+    "verify:realtime": "tsx src/scripts/verifyRealtime.ts",
+    "verify:ml": "tsx src/scripts/verifyMlIntegration.ts",
+    "verify:bi": "tsx src/scripts/verifyAnalyticsBi.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -37,6 +40,7 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.13.10",
     "@types/qrcode": "^1.5.6",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }

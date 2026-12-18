@@ -9,10 +9,17 @@ export const getSocketClient = (): Socket => {
       autoConnect: false,
       withCredentials: true,
       reconnection: true,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 15000,
       randomizationFactor: 0.4,
+      transports: ['websocket', 'polling'],
     });
   }
   return socketInstance;
+};
+
+export const setSocketAuthToken = (token: string | null): void => {
+  const socket = getSocketClient();
+  socket.auth = token ? { token } : {};
 };

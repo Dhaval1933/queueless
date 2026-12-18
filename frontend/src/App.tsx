@@ -4,6 +4,7 @@ import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthProvider } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -32,7 +33,8 @@ export function App() {
     <ToastProvider>
       <BrowserRouter>
         <AuthProvider>
-          <Routes>
+          <SocketProvider>
+            <Routes>
             {/* Public Routes */}
             <Route element={<PublicLayout />}>
               <Route path="/" element={<LandingPage />} />
@@ -84,6 +86,7 @@ export function App() {
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
+          </SocketProvider>
         </AuthProvider>
       </BrowserRouter>
     </ToastProvider>

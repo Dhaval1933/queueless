@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
+import { ConnectivityBanner } from '../diagnostics/NetworkDiagnosticsBar';
 import { Sidebar, type WorkspacePortal } from './Sidebar';
 import { WorkspaceNavbar } from './WorkspaceNavbar';
 
@@ -19,6 +20,7 @@ export function WorkspaceLayout({ portal }: WorkspaceLayoutProps) {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkspaceNavbar portal={portal} onOpenMobileSidebar={() => setMobileOpen(true)} />
+        <ConnectivityBanner />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>

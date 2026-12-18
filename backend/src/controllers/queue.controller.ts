@@ -42,6 +42,14 @@ export const getQueueById = asyncHandler(async (req: Request, res: Response): Pr
   sendSuccess(res, queue);
 });
 
+export const getQueueWaitEstimate = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const queueId = getSingleParam(req.params.queueId);
+    const estimate = await queueService.getQueueWaitEstimate(queueId);
+    sendSuccess(res, estimate);
+  }
+);
+
 export const getPublicQueueByCode = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const publicCode = getSingleParam(req.params.publicCode);

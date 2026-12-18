@@ -24,7 +24,12 @@ export function PeakHoursHeatmap({ cells }: PeakHoursHeatmapProps) {
     <div className="space-y-4">
       <div className="overflow-x-auto pb-1">
         <div className="min-w-[640px]">
-          <div className="grid grid-cols-[56px_repeat(11,minmax(0,1fr))] gap-1.5 text-center text-[11px] font-medium text-slate-500">
+          <div
+            className="grid gap-1.5 text-center text-[11px] font-medium text-slate-500"
+            style={{
+              gridTemplateColumns: `56px repeat(${Math.max(1, hours.length)}, minmax(0, 1fr))`,
+            }}
+          >
             <div />
             {hours.map((hour) => (
               <div key={hour} className="py-1">
@@ -36,7 +41,10 @@ export function PeakHoursHeatmap({ cells }: PeakHoursHeatmapProps) {
             {days.map((day) => (
               <div
                 key={day}
-                className="grid grid-cols-[56px_repeat(11,minmax(0,1fr))] items-center gap-1.5"
+                className="grid items-center gap-1.5"
+                style={{
+                  gridTemplateColumns: `56px repeat(${Math.max(1, hours.length)}, minmax(0, 1fr))`,
+                }}
               >
                 <span className="text-xs font-medium text-slate-600">{day}</span>
                 {hours.map((hour) => {

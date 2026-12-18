@@ -56,6 +56,8 @@ export interface EnvConfig {
   rollingHistoryWindow: number;
   mlServiceUrl: string;
   mlInternalApiKey: string;
+  mlRequestTimeoutMs: number;
+  mlCacheTtlMs: number;
 }
 
 export const env: EnvConfig = {
@@ -90,4 +92,10 @@ export const env: EnvConfig = {
   ),
   mlServiceUrl: process.env.ML_SERVICE_URL?.trim() || 'http://localhost:8000',
   mlInternalApiKey: process.env.ML_INTERNAL_API_KEY?.trim() || '',
+  mlRequestTimeoutMs: parsePositiveInt(
+    process.env.ML_REQUEST_TIMEOUT_MS,
+    1500,
+    'ML_REQUEST_TIMEOUT_MS'
+  ),
+  mlCacheTtlMs: parsePositiveInt(process.env.ML_CACHE_TTL_MS, 10000, 'ML_CACHE_TTL_MS'),
 };

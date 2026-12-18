@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { ArrowRight, Clock, ListChecks, Pause, Play, PowerOff } from 'lucide-react';
@@ -8,36 +8,88 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SkeletonCard, SkeletonStatGrid } from '../../components/ui/Skeleton';
 import { StatCard } from '../../components/ui/StatCard';
-import { QueueStatusBadge } from '../../components/ui/StatusBadge';
+import { EstimationSourceBadge, QueueStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
+import { useSocket } from '../../hooks/useSocket';
+import { analyticsApi } from '../../services/analyticsApi';
 import { queueApi } from '../../services/queueApi';
-import type { ApiQueue } from '../../types/api';
+import type { ApiQueue, ApiQueueWaitEstimate } from '../../types/api';
 import { formatDurationSec } from '../../utils/formatters';
 
 export function StaffDashboardPage() {
   const { showToast } = useToast();
+  const { diagnostics, subscribeEvent } = useSocket();
   const [queues, setQueues] = useState<ApiQueue[]>([]);
+  const [waitEstimates, setWaitEstimates] = useState<Record<string, ApiQueueWaitEstimate>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const mountedResyncRef = useRef(diagnostics.resyncGeneration);
 
-  const loadAssignedQueues = useCallback(async () => {
-    setLoading(true);
+  const loadAssignedQueues = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await queueApi.listAssigned();
       setQueues(data);
+      const estimateEntries = await Promise.all(
+        data.map(async (q) => {
+          try {
+            const est = await analyticsApi.getQueueWaitEstimate(q._id);
+            return [q._id, est] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      const nextMap: Record<string, ApiQueueWaitEstimate> = {};
+      estimateEntries.forEach((entry) => {
+        if (entry) nextMap[entry[0]] = entry[1];
+      });
+      setWaitEstimates(nextMap);
     } catch (err) {
       const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
       setError(axiosErr.response?.data?.error?.message || 'Failed to load assigned queues.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadAssignedQueues();
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
   }, [loadAssignedQueues]);
+
+  const scheduleAssignedSync = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void loadAssignedQueues(true);
+    }, 150);
+  }, [loadAssignedQueues]);
+
+  useEffect(() => {
+    const unsubQueue = subscribeEvent('queue_updated', scheduleAssignedSync);
+    const unsubCreated = subscribeEvent('ticket_created', scheduleAssignedSync);
+    return () => {
+      unsubQueue();
+      unsubCreated();
+    };
+  }, [subscribeEvent, scheduleAssignedSync]);
+
+  useEffect(() => {
+    if (diagnostics.resyncGeneration > mountedResyncRef.current) {
+      mountedResyncRef.current = diagnostics.resyncGeneration;
+      scheduleAssignedSync();
+    }
+  }, [diagnostics.resyncGeneration, scheduleAssignedSync]);
 
   const handleTransition = async (
     queue: ApiQueue,
@@ -144,7 +196,20 @@ export function StaffDashboardPage() {
                 action={<QueueStatusBadge status={q.status} />}
               >
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
+                  <div className="grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3">
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-500">Queue-Wide Est.</p>
+                      <p className="tabular-nums text-base font-semibold text-[#0B162C]">
+                        {waitEstimates[q._id]
+                          ? formatDurationSec(waitEstimates[q._id].estimatedWaitSeconds)
+                          : '—'}
+                      </p>
+                      {waitEstimates[q._id] && (
+                        <div className="mt-1">
+                          <EstimationSourceBadge source={waitEstimates[q._id].estimationSource} />
+                        </div>
+                      )}
+                    </div>
                     <div>
                       <p className="text-[11px] font-medium text-slate-500">Default Service</p>
                       <p className="tabular-nums text-base font-semibold text-[#0B162C]">

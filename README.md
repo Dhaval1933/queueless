@@ -88,3 +88,23 @@ Verify models and database invariants directly against your configured MongoDB U
 ```powershell
 npm --prefix backend run verify:models
 ```
+
+## Real-Time Architecture (Socket.IO)
+
+See [backend/REALTIME.md](./backend/REALTIME.md) for HTTP vs WebSocket comparisons, TCP persistent connections, room authorization & PII isolation rules, latency diagnostics, and reconnect resynchronization.
+
+Verify authenticated multi-session Socket.IO rooms, broadcasts, PII isolation, ping diagnostics, and reconnect resync:
+
+```powershell
+npm --prefix backend run verify:realtime
+```
+
+## ML Service Integration
+
+See [backend/ML_INTEGRATION.md](./backend/ML_INTEGRATION.md) and [ml-service/MODEL_CARD.md](./ml-service/MODEL_CARD.md) for the React -> Node.js -> FastAPI request flow, strict PII isolation, timeout & fallback rules, and actual-vs-predicted evaluation tracking.
+
+Verify live Python ML integration, timeout handling, invalid-response fallback, unavailability fallback, and cache invalidation on queue changes:
+
+```powershell
+npm --prefix backend run verify:ml
+```

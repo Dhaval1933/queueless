@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { ArrowRight, Clock, QrCode, RefreshCw, Ticket as TicketIcon } from 'lucide-react';
@@ -10,7 +10,12 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { SkeletonCard, SkeletonStatGrid } from '../../components/ui/Skeleton';
 import { StatCard } from '../../components/ui/StatCard';
-import { QueueStatusBadge, TicketStatusBadge } from '../../components/ui/StatusBadge';
+import {
+  EstimationSourceBadge,
+  QueueStatusBadge,
+  TicketStatusBadge,
+} from '../../components/ui/StatusBadge';
+import { useQueueRealtime, useSocket } from '../../hooks/useSocket';
 import { queueApi } from '../../services/queueApi';
 import { ticketApi } from '../../services/ticketApi';
 import type { ApiQueue, ApiTicketDetail } from '../../types/api';
@@ -23,9 +28,12 @@ export function CustomerDashboardPage() {
   const [openQueues, setOpenQueues] = useState<ApiQueue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const { diagnostics } = useSocket();
+  const mountedResyncRef = useRef(diagnostics.resyncGeneration);
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [myTickets, active] = await Promise.all([
@@ -39,15 +47,42 @@ export function CustomerDashboardPage() {
       const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
       setError(axiosErr.response?.data?.error?.message || 'Unable to load customer dashboard.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadDashboard();
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, [loadDashboard]);
+
+  const scheduleDashboardSync = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void loadDashboard(true);
+    }, 150);
   }, [loadDashboard]);
 
   const primaryActive = activeTickets[0] ?? null;
+
+  useQueueRealtime(primaryActive?.queueId, () => {
+    scheduleDashboardSync();
+  });
+
+  useEffect(() => {
+    if (diagnostics.resyncGeneration > mountedResyncRef.current) {
+      mountedResyncRef.current = diagnostics.resyncGeneration;
+      scheduleDashboardSync();
+    }
+  }, [diagnostics.resyncGeneration, scheduleDashboardSync]);
+
   const servedCount = historyTickets.filter((t) => t.status === 'SERVED').length;
 
   const historyColumns: DataTableColumn<ApiTicketDetail>[] = [
@@ -116,6 +151,12 @@ export function CustomerDashboardPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <TicketStatusBadge status={primaryActive.status} />
+              {primaryActive.status === 'WAITING' && (
+                <EstimationSourceBadge
+                  source={primaryActive.estimationSource}
+                  modelVersion={primaryActive.predictionModelVersion}
+                />
+              )}
               <span className="text-xs text-slate-300">{primaryActive.businessName}</span>
             </div>
             <div className="flex flex-wrap items-baseline gap-3">
@@ -133,10 +174,11 @@ export function CustomerDashboardPage() {
                   </strong>{' '}
                   · People ahead:{' '}
                   <strong className="tabular-nums text-white">{primaryActive.peopleAhead}</strong> ·
-                  Est. wait:{' '}
+                  Est. predicted wait:{' '}
                   <strong className="tabular-nums text-white">
                     {formatDurationSec(primaryActive.estimatedWaitSeconds)}
-                  </strong>
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">(estimate only)</span>
                 </>
               ) : primaryActive.status === 'CALLED' ? (
                 <strong className="text-amber-300">

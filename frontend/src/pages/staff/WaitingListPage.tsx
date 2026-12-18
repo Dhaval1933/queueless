@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AxiosError } from 'axios';
 import { RefreshCw, Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { SelectInput, TextInput } from '../../components/ui/FormFields';
 import { TicketStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
+import { useQueueRealtime } from '../../hooks/useSocket';
 import { queueApi } from '../../services/queueApi';
 import { ticketApi } from '../../services/ticketApi';
 import type { ApiQueue, ApiTicketDetail } from '../../types/api';
@@ -23,6 +24,7 @@ export function WaitingListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | TicketStatus>('ACTIVE');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
 
   const loadTickets = useCallback(async (queueId: string, silent = false) => {
     if (!silent) setLoading(true);
@@ -61,7 +63,27 @@ export function WaitingListPage() {
 
   useEffect(() => {
     void loadInitial();
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
   }, [loadInitial]);
+
+  const scheduleTicketsSync = useCallback(() => {
+    if (!selectedQueueId) return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void loadTickets(selectedQueueId, true);
+    }, 120);
+  }, [selectedQueueId, loadTickets]);
+
+  useQueueRealtime(selectedQueueId || null, () => {
+    scheduleTicketsSync();
+  });
 
   const handleAction = async (
     ticketId: string,

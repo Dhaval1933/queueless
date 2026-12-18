@@ -7,7 +7,7 @@ export interface OperatingHour {
   isClosed: boolean;
 }
 
-export type EstimationSource = 'ROLLING_AVERAGE' | 'FALLBACK_DEFAULT';
+export type EstimationSource = 'ML_MODEL' | 'ROLLING_AVERAGE' | 'FALLBACK_DEFAULT';
 
 export interface ApiTicketDetail {
   id: string;
@@ -30,9 +30,37 @@ export interface ApiTicketDetail {
   queuePosition: number | null;
   peopleAhead: number | null;
   estimatedWaitSeconds: number;
+  predictedWaitMinutes: number;
+  baselineEstimatedWaitSeconds: number;
   estimationSource: EstimationSource;
   effectiveServiceTimeSec: number;
+  predictionModelVersion: string | null;
+  predictionFallbackReason: string | null;
+  isEstimate: boolean;
+  predictionDisclaimer: string;
   nowServingTicketNumber: number | null;
+}
+
+export interface ApiQueueWaitEstimate {
+  queueId: string;
+  queueName: string;
+  queueCategory: string;
+  waitingCount: number;
+  inProgressCount: number;
+  peopleAheadForNewJoin: number;
+  activeStaffCount: number;
+  effectiveServiceTimeSec: number;
+  estimatedWaitSeconds: number;
+  predictedWaitMinutes: number;
+  baselineWaitSeconds: number;
+  estimationSource: EstimationSource;
+  isMlPrediction: boolean;
+  isEstimate: true;
+  cached: boolean;
+  modelVersion: string | null;
+  modelType: string | null;
+  fallbackReason: string | null;
+  disclaimer: string;
 }
 
 export interface ApiCustomerTicketsResponse {
@@ -45,7 +73,168 @@ export interface ApiQueueTicketsResponse {
   nowServing: ApiTicketDetail | null;
   effectiveServiceTimeSec: number;
   estimationSource: EstimationSource;
+  queueWaitEstimate: ApiQueueWaitEstimate | null;
   tickets: ApiTicketDetail[];
+}
+
+export interface ApiMlServiceStatus {
+  available: boolean;
+  modelLoaded: boolean;
+  modelVersion: string | null;
+  selectedModel: string | null;
+  datasetSource: string | null;
+  testMaeMinutes: number | null;
+  testRmseMinutes: number | null;
+  disclaimer: string | null;
+  reason?: string;
+}
+
+export interface ApiQueueWaitAnalytics {
+  queue: {
+    id: string;
+    name: string;
+    status: QueueStatus;
+    averageServiceTime: number;
+  };
+  days: number;
+  liveEstimate: ApiQueueWaitEstimate | null;
+  summary: {
+    totalServedRecords: number;
+    evaluatedPredictionCount: number;
+    actualAvgWaitMin: number | null;
+    predictedAvgWaitMin: number | null;
+    maeMinutes: number | null;
+    rmseMinutes: number | null;
+    hasOperationalData: boolean;
+  };
+  hourlyTrends: Array<{
+    hour: string;
+    actualWaitMin: number;
+    predictedWaitMin: number | null;
+    sampleCount: number;
+  }>;
+  outcomeBreakdown: Array<{
+    name: string;
+    value: number;
+    color: string;
+  }>;
+  recentRecords: Array<{
+    id: string;
+    recordedAt: string;
+    actualWaitMin: number;
+    predictedWaitMin: number | null;
+    serviceDurationMin: number;
+    predictionSource: string | null;
+    predictionModelVersion: string | null;
+  }>;
+}
+
+export interface ApiHourlyTrafficPoint {
+  hourNum: number;
+  hour: string;
+  arrivals: number;
+  avgArrivalsPerDay: number;
+  served: number;
+  actualWaitMin: number | null;
+  predictedWaitMin: number | null;
+  avgServiceMin: number | null;
+}
+
+export interface ApiDailyTrafficPoint {
+  date: string;
+  arrivals: number;
+  served: number;
+  cancelled: number;
+  noShow: number;
+  avgWaitMin: number | null;
+}
+
+export interface ApiStaffRecommendationItem {
+  id: string;
+  window: string;
+  expectedArrivalsPerHr: number;
+  avgServiceDurationSec: number;
+  currentStaff: number;
+  recommendedStaff: number;
+  gap: number;
+  currentUtilizationPct: number;
+  projectedWaitReductionMin: number;
+  loadTier: 'LOW' | 'MODERATE' | 'PEAK' | 'SURGE';
+  reason: string;
+}
+
+export interface ApiBusinessAnalyticsDashboard {
+  business: {
+    id: string;
+    name: string;
+  };
+  filters: {
+    queueId: string | null;
+    queueName: string | null;
+    startDate: string;
+    endDate: string;
+    observedDays: number;
+  };
+  queues: Array<{
+    id: string;
+    name: string;
+    status: QueueStatus;
+    averageServiceTime: number;
+  }>;
+  summary: {
+    totalTickets: number;
+    totalServed: number;
+    totalWaitingNow: number;
+    totalCancelled: number;
+    totalNoShow: number;
+    totalSkipped: number;
+    avgWaitingTimeMin: number | null;
+    avgServiceDurationMin: number | null;
+    queueUtilizationPct: number;
+    cancellationRatePct: number;
+    noShowRatePct: number;
+    evaluatedPredictionCount: number;
+    actualAvgWaitMin: number | null;
+    predictedAvgWaitMin: number | null;
+    maeMinutes: number | null;
+    rmseMinutes: number | null;
+    activeStaffCount: number;
+  };
+  hourlyTraffic: ApiHourlyTrafficPoint[];
+  dailyTraffic: ApiDailyTrafficPoint[];
+  outcomeBreakdown: Array<{ name: string; value: number; count: number; color: string }>;
+  peakHours: Array<{
+    hour: string;
+    avgArrivalsPerDay: number;
+    totalArrivals: number;
+    avgWaitMin: number | null;
+    loadTier: 'LOW' | 'MODERATE' | 'PEAK' | 'SURGE';
+  }>;
+  heatmap: Array<{
+    day: string;
+    dayIndex: number;
+    hourNum: number;
+    hourLabel: string;
+    avgArrivals: number;
+    avgWaitMin: number;
+    loadTier: 'LOW' | 'MODERATE' | 'PEAK' | 'SURGE';
+  }>;
+  forecast: {
+    reliable: boolean;
+    status: 'AVAILABLE' | 'INSUFFICIENT_DATA';
+    method: string | null;
+    observedDays: number;
+    observedTickets: number;
+    minRequiredDays: number;
+    minRequiredTickets: number;
+    message: string;
+    hourlyForecast: Array<{
+      hour: string;
+      expectedArrivalsPerHr: number;
+      confidenceNote: string;
+    }>;
+  };
+  staffRecommendations: ApiStaffRecommendationItem[];
 }
 
 export interface ApiBusiness {

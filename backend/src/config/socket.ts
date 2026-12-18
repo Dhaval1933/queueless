@@ -1,31 +1,59 @@
 import { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
+import { registerSocketHandlers } from '../realtime/handlers';
+import { socketAuthMiddleware } from '../realtime/socketAuth';
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents,
+  SocketData,
+} from '../realtime/types';
 import { env } from './env';
 
-let io: SocketIOServer | null = null;
+export type TypedSocketIOServer = SocketIOServer<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  Record<string, never>,
+  SocketData
+>;
 
-export const initSocketServer = (httpServer: HttpServer): SocketIOServer => {
-  io = new SocketIOServer(httpServer, {
+let io: TypedSocketIOServer | null = null;
+
+export const initSocketServer = (httpServer: HttpServer): TypedSocketIOServer => {
+  io = new SocketIOServer<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    Record<string, never>,
+    SocketData
+  >(httpServer, {
     cors: {
       origin: env.corsOrigin,
       credentials: true,
     },
+    pingInterval: 15000,
+    pingTimeout: 10000,
+    transports: ['websocket', 'polling'],
   });
 
-  io.on('connection', (socket) => {
-    console.log(`[socket] Client connected: ${socket.id}`);
-
-    socket.on('disconnect', (reason) => {
-      console.log(`[socket] Client disconnected: ${socket.id} (${reason})`);
-    });
-  });
+  io.use(socketAuthMiddleware);
+  registerSocketHandlers(io);
 
   return io;
 };
 
-export const getSocketServer = (): SocketIOServer => {
+export const getSocketServer = (): TypedSocketIOServer => {
   if (!io) {
     throw new Error('Socket.IO server has not been initialized');
   }
   return io;
+};
+
+export const getSocketServerOrNull = (): TypedSocketIOServer | null => io;
+
+export const closeSocketServer = async (): Promise<void> => {
+  if (!io) return;
+  const serverToClose = io;
+  io = null;
+  await new Promise<void>((resolve) => {
+    serverToClose.close(() => resolve());
+  });
 };

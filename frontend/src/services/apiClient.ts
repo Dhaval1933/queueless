@@ -42,7 +42,7 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-const requestTokenRefresh = async (): Promise<string | null> => {
+export const refreshAccessToken = async (): Promise<string | null> => {
   if (!refreshInFlight) {
     refreshInFlight = axios
       .post<{ success: true; data: { accessToken: string } }>(
@@ -77,7 +77,7 @@ apiClient.interceptors.response.use(
 
     if (status === 401 && originalRequest && !originalRequest._retry && !shouldSkipRefresh) {
       originalRequest._retry = true;
-      const newToken = await requestTokenRefresh();
+      const newToken = await refreshAccessToken();
       if (newToken) {
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return apiClient(originalRequest);

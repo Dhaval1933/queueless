@@ -2,7 +2,7 @@ import http from 'node:http';
 import app from './app';
 import { env } from './config/env';
 import { connectDatabase, disconnectDatabase } from './config/database';
-import { initSocketServer } from './config/socket';
+import { closeSocketServer, initSocketServer } from './config/socket';
 
 const startServer = async (): Promise<void> => {
   await connectDatabase();
@@ -16,6 +16,7 @@ const startServer = async (): Promise<void> => {
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
+    await closeSocketServer();
     httpServer.close(async () => {
       await disconnectDatabase();
       process.exit(0);

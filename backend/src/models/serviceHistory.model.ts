@@ -1,10 +1,15 @@
 import { Schema, model, type Document, type Model, type Types } from 'mongoose';
 
+import type { PredictionSourceValue } from './ticket.model';
+
 export interface IServiceHistory {
   queueId: Types.ObjectId;
   ticketId: Types.ObjectId;
   waitingDuration: number;
   serviceDuration: number;
+  predictedWaitingDuration?: number | null;
+  predictionSource?: PredictionSourceValue | null;
+  predictionModelVersion?: string | null;
   createdAt: Date;
 }
 
@@ -32,6 +37,21 @@ const serviceHistorySchema = new Schema<ServiceHistoryDocument>(
       type: Number,
       required: [true, 'serviceDuration is required'],
       min: [0, 'serviceDuration cannot be negative'],
+    },
+    predictedWaitingDuration: {
+      type: Number,
+      default: null,
+      min: [0, 'predictedWaitingDuration cannot be negative'],
+    },
+    predictionSource: {
+      type: String,
+      enum: ['ML_MODEL', 'ROLLING_AVERAGE', 'FALLBACK_DEFAULT'],
+      default: null,
+    },
+    predictionModelVersion: {
+      type: String,
+      default: null,
+      trim: true,
     },
   },
   {

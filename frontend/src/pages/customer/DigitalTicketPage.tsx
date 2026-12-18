@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AxiosError } from 'axios';
-import { ArrowLeft, CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
-import { Badge } from '../../components/ui/Badge';
+import { ArrowLeft, CheckCircle2, Radio, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -10,8 +9,9 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { Modal } from '../../components/ui/Modal';
 import { QrCodePreview } from '../../components/ui/QrCodePreview';
 import { SkeletonCard } from '../../components/ui/Skeleton';
-import { TicketStatusBadge } from '../../components/ui/StatusBadge';
+import { EstimationSourceBadge, TicketStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
+import { useQueueRealtime, useSocket } from '../../hooks/useSocket';
 import { ticketApi } from '../../services/ticketApi';
 import type { ApiTicketDetail } from '../../types/api';
 import { formatDurationSec, formatShortDateTime } from '../../utils/formatters';
@@ -21,12 +21,15 @@ const LIFECYCLE_STEPS = ['Joined', 'Waiting', 'Called', 'Serving', 'Served'] as 
 export function DigitalTicketPage() {
   const { ticketId } = useParams<{ ticketId?: string }>();
   const { showToast } = useToast();
+  const { diagnostics } = useSocket();
 
   const [ticket, setTicket] = useState<ApiTicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const calledToastShownForRef = useRef<string | null>(null);
 
   const loadTicket = useCallback(
     async (silent = false) => {
@@ -52,18 +55,42 @@ export function DigitalTicketPage() {
 
   useEffect(() => {
     void loadTicket();
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
   }, [loadTicket]);
 
-  // Poll live status/position every 5 seconds while ticket is active
-  useEffect(() => {
-    if (!ticket || !['WAITING', 'CALLED', 'SERVING'].includes(ticket.status)) {
-      return;
+  const scheduleAuthoritativeSync = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
     }
-    const timer = window.setInterval(() => {
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
       void loadTicket(true);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [ticket, loadTicket]);
+    }, 120);
+  }, [loadTicket]);
+
+  // Real-time Socket.IO subscription for this ticket's queue + reconnect REST resync
+  useQueueRealtime(ticket?.queueId, (eventName, payload) => {
+    if (
+      eventName === 'ticket_called' &&
+      payload &&
+      typeof payload === 'object' &&
+      'id' in payload &&
+      (payload as { id?: string }).id === ticket?.id &&
+      calledToastShownForRef.current !== ticket?.id
+    ) {
+      calledToastShownForRef.current = ticket?.id ?? null;
+      showToast({
+        title: `Ticket #${ticket?.ticketNumber} Called`,
+        message: 'Please proceed to the service counter now.',
+        tone: 'success',
+      });
+    }
+    scheduleAuthoritativeSync();
+  });
 
   const handleCancelTicket = async () => {
     if (!ticket) return;
@@ -196,10 +223,11 @@ export function DigitalTicketPage() {
                 </div>
                 <div className="rounded-xl border border-[#C9DCF6] bg-[#EEF4FC]/70 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-[#1D4696]">Est. Wait</p>
-                    <Badge tone="info">
-                      {ticket.estimationSource === 'ROLLING_AVERAGE' ? 'Rolling Avg' : 'Default'}
-                    </Badge>
+                    <p className="text-xs font-medium text-[#1D4696]">Estimated Wait</p>
+                    <EstimationSourceBadge
+                      source={ticket.estimationSource}
+                      modelVersion={ticket.predictionModelVersion}
+                    />
                   </div>
                   <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[#0B162C]">
                     {ticket.status === 'WAITING'
@@ -207,7 +235,7 @@ export function DigitalTicketPage() {
                       : '0 min'}
                   </p>
                   <p className="tabular-nums mt-1 text-xs text-slate-600">
-                    Pace: {formatDurationSec(ticket.effectiveServiceTimeSec)}/ticket
+                    Pace: {formatDurationSec(ticket.effectiveServiceTimeSec)}/ticket · Estimate only
                   </p>
                 </div>
               </div>
@@ -248,8 +276,18 @@ export function DigitalTicketPage() {
 
               <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
                 <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Clock className="h-3.5 w-3.5 text-slate-400" />
-                  Auto-refreshes every 5 seconds while active.
+                  <Radio
+                    className={`h-3.5 w-3.5 ${
+                      diagnostics.connectionState === 'connected'
+                        ? 'text-emerald-600'
+                        : 'text-amber-500'
+                    }`}
+                  />
+                  {diagnostics.connectionState === 'connected'
+                    ? `Live real-time sync active${
+                        diagnostics.latencyMs !== null ? ` (${diagnostics.latencyMs} ms)` : ''
+                      }.`
+                    : 'Connection interrupted — will automatically resynchronize when back online.'}
                 </p>
                 {ticket.status === 'WAITING' && (
                   <Button

@@ -16,7 +16,9 @@ import {
   queueRepository,
   ticketRepository,
 } from '../repositories';
+import { emitQueueUpdated } from '../realtime/emitter';
 import { Ticket } from '../models';
+import { mlClientService } from './mlClient.service';
 import type { CreateQueueInput, UpdateQueueInput } from '../validations/queue.validation';
 import { BaseService } from './base.service';
 import { waitTimeService, type EstimationSource } from './waitTime.service';
@@ -178,6 +180,8 @@ export class QueueService extends BaseService {
       metadata: { action: 'QR_ROTATED', publicCode: nextCode },
     });
 
+    await emitQueueUpdated(queueId);
+
     return this.generateQueueQr(queueId, originOverride);
   }
 
@@ -211,8 +215,18 @@ export class QueueService extends BaseService {
   }
 
   async updateQueue(queueId: string, input: UpdateQueueInput): Promise<QueueDocument> {
-    const updated = await queueRepository.updateById(queueId, { $set: input });
-    return this.assertFound(updated, 'Queue');
+    const updated = this.assertFound(
+      await queueRepository.updateById(queueId, { $set: input }),
+      'Queue'
+    );
+    mlClientService.invalidateQueuePredictionCache(queueId);
+    await emitQueueUpdated(String(updated._id));
+    return updated;
+  }
+
+  async getQueueWaitEstimate(queueId: string) {
+    const estimate = await waitTimeService.computeQueueWaitEstimate(queueId);
+    return this.assertFound(estimate, 'Queue');
   }
 
   private async transitionStatus(
@@ -251,6 +265,9 @@ export class QueueService extends BaseService {
         toStatus: targetStatus,
       },
     });
+
+    mlClientService.invalidateQueuePredictionCache(String(updated._id));
+    await emitQueueUpdated(String(updated._id));
 
     return updated;
   }

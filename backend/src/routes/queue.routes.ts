@@ -5,6 +5,7 @@ import {
   getPublicQueueByCode,
   getQueueById,
   getQueueQr,
+  getQueueWaitEstimate,
   listActiveQueues,
   listAssignedQueues,
   pauseQueue,
@@ -71,6 +72,15 @@ router.post(
 );
 
 // Protected queue management (ADMIN owner or STAFF assigned to this queue)
+router.get(
+  '/:queueId/wait-estimate',
+  authenticate,
+  authorizeRoles('ADMIN', 'STAFF'),
+  validateRequest({ params: queueIdParamSchema }),
+  authorizeQueueAccess(),
+  getQueueWaitEstimate
+);
+
 router.get(
   '/:queueId/manage',
   authenticate,

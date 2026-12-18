@@ -8,7 +8,9 @@ import {
   serviceHistoryRepository,
   ticketRepository,
 } from '../repositories';
+import { emitQueueUpdated, emitTicketEvent } from '../realtime/emitter';
 import { BaseService } from './base.service';
+import { mlClientService } from './mlClient.service';
 import { assertValidTicketTransition } from './ticketStateMachine';
 import { waitTimeService, type EstimationSource } from './waitTime.service';
 
@@ -33,8 +35,14 @@ export interface TicketDetailDto {
   queuePosition: number | null;
   peopleAhead: number | null;
   estimatedWaitSeconds: number;
+  predictedWaitMinutes: number;
+  baselineEstimatedWaitSeconds: number;
   estimationSource: EstimationSource;
   effectiveServiceTimeSec: number;
+  predictionModelVersion: string | null;
+  predictionFallbackReason: string | null;
+  isEstimate: boolean;
+  predictionDisclaimer: string;
   nowServingTicketNumber: number | null;
 }
 
@@ -56,13 +64,18 @@ export class TicketService extends BaseService {
     };
 
     const [estimate, nowServing] = await Promise.all([
-      waitTimeService.computeTicketEstimate(
+      waitTimeService.computeTicketEstimateWithMl(
         {
           queueId: rawQueueId,
           ticketNumber: ticket.ticketNumber,
           status: ticket.status,
         },
-        queue.averageServiceTime
+        {
+          name: queue.name,
+          description: queue.description,
+          averageServiceTime: queue.averageServiceTime,
+          businessName: bizObj.name,
+        }
       ),
       ticketRepository.findCurrentlyServing(rawQueueId),
     ]);
@@ -94,8 +107,14 @@ export class TicketService extends BaseService {
       queuePosition: estimate.queuePosition,
       peopleAhead: estimate.peopleAhead,
       estimatedWaitSeconds: estimate.estimatedWaitSeconds,
+      predictedWaitMinutes: estimate.predictedWaitMinutes,
+      baselineEstimatedWaitSeconds: estimate.baselineWaitSeconds,
       estimationSource: estimate.estimationSource,
       effectiveServiceTimeSec: estimate.effectiveServiceTimeSec,
+      predictionModelVersion: estimate.predictionModelVersion,
+      predictionFallbackReason: estimate.predictionFallbackReason,
+      isEstimate: estimate.isEstimate,
+      predictionDisclaimer: estimate.predictionDisclaimer,
       nowServingTicketNumber: nowServing ? nowServing.ticketNumber : null,
     };
   }
@@ -148,7 +167,27 @@ export class TicketService extends BaseService {
       return ticket;
     });
 
-    return this.hydrateTicket(createdTicket);
+    mlClientService.invalidateQueuePredictionCache(queueId);
+    const detail = await this.getTicketDetails(String(createdTicket._id));
+
+    // Persist initial forecast snapshot asynchronously without ever failing ticket creation
+    try {
+      await Ticket.updateOne(
+        { _id: createdTicket._id },
+        {
+          $set: {
+            predictedWaitSeconds: detail.estimatedWaitSeconds,
+            predictionSource: detail.estimationSource,
+            predictionModelVersion: detail.predictionModelVersion,
+          },
+        }
+      ).exec();
+    } catch (err) {
+      console.warn('[ticket] Failed to store initial predictedWaitSeconds:', err);
+    }
+
+    await emitTicketEvent('ticket_created', detail);
+    return detail;
   }
 
   async joinQueueByPublicCode(publicCode: string, customerId: string): Promise<TicketDetailDto> {
@@ -190,10 +229,11 @@ export class TicketService extends BaseService {
       await Queue.findById(queueId).populate('businessId', 'name address').exec(),
       'Queue'
     );
-    const [tickets, nowServing, duration] = await Promise.all([
+    const [tickets, nowServing, duration, queueWaitEstimate] = await Promise.all([
       ticketRepository.findQueueTickets(queueId, status),
       ticketRepository.findCurrentlyServing(queueId),
       waitTimeService.getEffectiveServiceDuration(queueId, queue.averageServiceTime),
+      waitTimeService.computeQueueWaitEstimate(queueId),
     ]);
 
     const hydratedTickets = await Promise.all(tickets.map((t) => this.hydrateTicket(t)));
@@ -202,7 +242,8 @@ export class TicketService extends BaseService {
       queue,
       nowServing: nowServing ? await this.hydrateTicket(nowServing) : null,
       effectiveServiceTimeSec: duration.serviceTimeSec,
-      estimationSource: duration.source,
+      estimationSource: queueWaitEstimate?.estimationSource ?? duration.source,
+      queueWaitEstimate,
       tickets: hydratedTickets,
     };
   }
@@ -238,7 +279,10 @@ export class TicketService extends BaseService {
       return nextTicket;
     });
 
-    return this.getTicketDetails(String(claimed._id));
+    mlClientService.invalidateQueuePredictionCache(queueId);
+    const detail = await this.getTicketDetails(String(claimed._id));
+    await emitTicketEvent('ticket_called', detail);
+    return detail;
   }
 
   async startServing(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
@@ -279,7 +323,10 @@ export class TicketService extends BaseService {
       return serving;
     });
 
-    return this.getTicketDetails(String(updated._id));
+    mlClientService.invalidateQueuePredictionCache(String(updated.queueId));
+    const detail = await this.getTicketDetails(String(updated._id));
+    await emitTicketEvent('ticket_serving', detail);
+    return detail;
   }
 
   async markServed(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
@@ -322,6 +369,9 @@ export class TicketService extends BaseService {
           ticketId: existing._id as Types.ObjectId,
           waitingDuration,
           serviceDuration,
+          predictedWaitingDuration: existing.predictedWaitSeconds ?? null,
+          predictionSource: existing.predictionSource ?? null,
+          predictionModelVersion: existing.predictionModelVersion ?? null,
         },
         session
       );
@@ -342,7 +392,10 @@ export class TicketService extends BaseService {
       return served;
     });
 
-    return this.getTicketDetails(String(updated._id));
+    mlClientService.invalidateQueuePredictionCache(String(updated.queueId));
+    const detail = await this.getTicketDetails(String(updated._id));
+    await emitTicketEvent('ticket_served', detail);
+    return detail;
   }
 
   private async simpleTransition(
@@ -388,19 +441,44 @@ export class TicketService extends BaseService {
       return transitioned;
     });
 
+    mlClientService.invalidateQueuePredictionCache(String(updated.queueId));
     return this.getTicketDetails(String(updated._id));
   }
 
   async skipTicket(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
-    return this.simpleTransition(ticketId, staffUserId, 'CALLED', 'SKIPPED', 'TICKET_SKIPPED');
+    const detail = await this.simpleTransition(
+      ticketId,
+      staffUserId,
+      'CALLED',
+      'SKIPPED',
+      'TICKET_SKIPPED'
+    );
+    await emitTicketEvent('ticket_skipped', detail);
+    return detail;
   }
 
   async markNoShow(ticketId: string, staffUserId: string): Promise<TicketDetailDto> {
-    return this.simpleTransition(ticketId, staffUserId, 'CALLED', 'NO_SHOW', 'TICKET_NO_SHOW');
+    const detail = await this.simpleTransition(
+      ticketId,
+      staffUserId,
+      'CALLED',
+      'NO_SHOW',
+      'TICKET_NO_SHOW'
+    );
+    await emitQueueUpdated(detail.queueId);
+    return detail;
   }
 
   async cancelTicket(ticketId: string, actorId: string): Promise<TicketDetailDto> {
-    return this.simpleTransition(ticketId, actorId, 'WAITING', 'CANCELLED', 'TICKET_CANCELLED');
+    const detail = await this.simpleTransition(
+      ticketId,
+      actorId,
+      'WAITING',
+      'CANCELLED',
+      'TICKET_CANCELLED'
+    );
+    await emitTicketEvent('ticket_cancelled', detail);
+    return detail;
   }
 }
 
