@@ -1,0 +1,59 @@
+{
+  "model_version": "1.0.0-synthetic",
+  "selected_model": "random_forest",
+  "dataset_source": "synthetic_v1",
+  "trained_at": "2026-12-18T12:06:39.068615+00:00",
+  "feature_columns": [
+    "people_ahead",
+    "hour_of_day",
+    "day_of_week",
+    "queue_category",
+    "active_staff_count",
+    "historical_avg_service_duration_min",
+    "recent_avg_waiting_duration_min"
+  ],
+  "target_column": "actual_wait_time_min",
+  "split_strategy": "chronological_80_20",
+  "train_rows": 4800,
+  "test_rows": 1200,
+  "cleaning_summary": {
+    "initial_rows": 6094,
+    "duplicates_removed": 90,
+    "invalid_rows_removed": 4,
+    "cleaned_rows": 6000,
+    "missing_historical_service_after_clean": 148,
+    "missing_recent_wait_after_clean": 175
+  },
+  "evaluation": {
+    "linear_regression": {
+      "train": {
+        "mae_minutes": 3.5402,
+        "rmse_minutes": 5.8023,
+        "r2": 0.9452
+      },
+      "test": {
+        "mae_minutes": 3.3917,
+        "rmse_minutes": 5.2238,
+        "r2": 0.9437
+      }
+    },
+    "random_forest": {
+      "train": {
+        "mae_minutes": 1.576,
+        "rmse_minutes": 2.9483,
+        "r2": 0.9859
+      },
+      "test": {
+        "mae_minutes": 2.5983,
+        "rmse_minutes": 4.1138,
+        "r2": 0.9651
+      }
+    }
+  },
+  "selected_test_metrics": {
+    "mae_minutes": 2.5983,
+    "rmse_minutes": 4.1138,
+    "r2": 0.9651
+  },
+  "disclaimer": "Model trained and evaluated on a synthetic queuing dataset for Stage 9 validation. Metrics measure behavior on synthetic data and do NOT represent real-world production accuracy. Retrain with anonymized QueueLess ServiceHistory logs before production reliance."
+}
