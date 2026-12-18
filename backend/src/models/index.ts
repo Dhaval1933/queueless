@@ -18,6 +18,11 @@ import {
   type IServiceHistory,
   type ServiceHistoryDocument,
 } from './serviceHistory.model';
+import {
+  RefreshToken,
+  type IRefreshToken,
+  type RefreshTokenDocument,
+} from './refreshToken.model';
 
 export {
   User,
@@ -27,6 +32,7 @@ export {
   Ticket,
   QueueEvent,
   ServiceHistory,
+  RefreshToken,
   type IUser,
   type UserDocument,
   type IBusiness,
@@ -42,6 +48,8 @@ export {
   type QueueEventDocument,
   type IServiceHistory,
   type ServiceHistoryDocument,
+  type IRefreshToken,
+  type RefreshTokenDocument,
 };
 
 export const syncAllModelIndexes = async (): Promise<void> => {
@@ -53,5 +61,6 @@ export const syncAllModelIndexes = async (): Promise<void> => {
     Ticket.syncIndexes(),
     QueueEvent.syncIndexes(),
     ServiceHistory.syncIndexes(),
+    RefreshToken.syncIndexes(),
   ]);
 };

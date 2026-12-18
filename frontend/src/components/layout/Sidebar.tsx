@@ -7,6 +7,7 @@ import {
   Globe,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   QrCode,
   Ticket,
   UserCheck,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useAuth } from '../../hooks/useAuth';
 
 export type WorkspacePortal = 'customer' | 'staff' | 'admin';
 
@@ -54,13 +56,6 @@ const PORTAL_NAV: Record<WorkspacePortal, { title: string; items: NavItem[] }> =
   },
 };
 
-const PORTAL_SWITCH_LINKS: { label: string; to: string; portal: WorkspacePortal | 'public' }[] = [
-  { label: 'Public', to: '/', portal: 'public' },
-  { label: 'Customer', to: '/customer', portal: 'customer' },
-  { label: 'Staff', to: '/staff', portal: 'staff' },
-  { label: 'Admin', to: '/admin', portal: 'admin' },
-];
-
 interface SidebarProps {
   portal: WorkspacePortal;
   mobileOpen: boolean;
@@ -68,6 +63,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ portal, mobileOpen, onCloseMobile }: SidebarProps) {
+  const { user, logout } = useAuth();
   const config = PORTAL_NAV[portal];
 
   const content = (
@@ -133,28 +129,28 @@ export function Sidebar({ portal, mobileOpen, onCloseMobile }: SidebarProps) {
       </div>
 
       <div className="border-t border-[#1E335A] p-3">
-        <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Switch Workspace
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          {PORTAL_SWITCH_LINKS.map((item) => {
-            const active = item.portal === portal;
-            return (
-              <Link
-                key={item.portal}
-                to={item.to}
-                onClick={onCloseMobile}
-                className={`rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[#1E335A] text-white'
-                    : 'bg-[#132342]/60 text-slate-300 hover:bg-[#132342] hover:text-white'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
+        {user && (
+          <div className="mb-2.5 rounded-lg bg-[#132342] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-semibold text-white">{user.name}</p>
+              <span className="rounded bg-[#2558B8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                {user.role}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-slate-400">{user.email}</p>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            void logout();
+          }}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#1E335A] bg-[#132342]/70 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E335A] hover:text-white"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sign Out
+        </button>
       </div>
     </div>
   );

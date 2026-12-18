@@ -1,8 +1,13 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 import { ToastProvider } from './components/ui/ToastProvider';
+import { AuthProvider } from './context/AuthContext';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterPage } from './pages/auth/RegisterPage';
+import { UnauthorizedPage } from './pages/auth/UnauthorizedPage';
 import { LandingPage } from './pages/public/LandingPage';
 import { BusinessDiscoveryPage } from './pages/public/BusinessDiscoveryPage';
 import { BusinessDetailsPage } from './pages/public/BusinessDetailsPage';
@@ -24,47 +29,58 @@ export function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <Routes>
-          {/* Public Routes */}
-          <Route element={<PublicLayout />}>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/businesses" element={<BusinessDiscoveryPage />} />
-            <Route path="/businesses/:businessId" element={<BusinessDetailsPage />} />
-            <Route path="/queues/:queueId" element={<PublicQueueInfoPage />} />
-          </Route>
+        <AuthProvider>
+          <Routes>
+            {/* Public Routes */}
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/businesses" element={<BusinessDiscoveryPage />} />
+              <Route path="/businesses/:businessId" element={<BusinessDetailsPage />} />
+              <Route path="/queues/:queueId" element={<PublicQueueInfoPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/unauthorized" element={<UnauthorizedPage />} />
+            </Route>
 
-          {/* Customer Portal Routes */}
-          <Route path="/customer" element={<WorkspaceLayout portal="customer" />}>
-            <Route index element={<CustomerDashboardPage />} />
-            <Route path="join" element={<JoinQueuePage />} />
-            <Route path="join/:queueId" element={<JoinQueuePage />} />
-            <Route path="ticket" element={<DigitalTicketPage />} />
-            <Route path="tickets/:ticketId" element={<DigitalTicketPage />} />
-            <Route path="history" element={<TicketHistoryPage />} />
-          </Route>
+            {/* Customer Protected Routes */}
+            <Route element={<ProtectedRoute allowedRoles={['CUSTOMER']} />}>
+              <Route path="/customer" element={<WorkspaceLayout portal="customer" />}>
+                <Route index element={<CustomerDashboardPage />} />
+                <Route path="join" element={<JoinQueuePage />} />
+                <Route path="join/:queueId" element={<JoinQueuePage />} />
+                <Route path="ticket" element={<DigitalTicketPage />} />
+                <Route path="tickets/:ticketId" element={<DigitalTicketPage />} />
+                <Route path="history" element={<TicketHistoryPage />} />
+              </Route>
+            </Route>
 
-          {/* Staff Portal Routes */}
-          <Route path="/staff" element={<WorkspaceLayout portal="staff" />}>
-            <Route index element={<StaffDashboardPage />} />
-            <Route path="queues" element={<StaffQueueManagementPage />} />
-            <Route path="queues/:queueId" element={<StaffQueueManagementPage />} />
-            <Route path="waiting" element={<WaitingListPage />} />
-          </Route>
+            {/* Staff Protected Routes */}
+            <Route element={<ProtectedRoute allowedRoles={['STAFF']} />}>
+              <Route path="/staff" element={<WorkspaceLayout portal="staff" />}>
+                <Route index element={<StaffDashboardPage />} />
+                <Route path="queues" element={<StaffQueueManagementPage />} />
+                <Route path="queues/:queueId" element={<StaffQueueManagementPage />} />
+                <Route path="waiting" element={<WaitingListPage />} />
+              </Route>
+            </Route>
 
-          {/* Admin Portal Routes */}
-          <Route path="/admin" element={<WorkspaceLayout portal="admin" />}>
-            <Route index element={<AdminOverviewPage />} />
-            <Route path="businesses" element={<BusinessManagementPage />} />
-            <Route path="queues" element={<QueueManagementPage />} />
-            <Route path="staff" element={<StaffManagementPage />} />
-            <Route path="analytics" element={<AnalyticsDashboardPage />} />
-          </Route>
+            {/* Admin Protected Routes */}
+            <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+              <Route path="/admin" element={<WorkspaceLayout portal="admin" />}>
+                <Route index element={<AdminOverviewPage />} />
+                <Route path="businesses" element={<BusinessManagementPage />} />
+                <Route path="queues" element={<QueueManagementPage />} />
+                <Route path="staff" element={<StaffManagementPage />} />
+                <Route path="analytics" element={<AnalyticsDashboardPage />} />
+              </Route>
+            </Route>
 
-          {/* 404 Fallback */}
-          <Route element={<PublicLayout />}>
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
+            {/* 404 Fallback */}
+            <Route element={<PublicLayout />}>
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </ToastProvider>
   );

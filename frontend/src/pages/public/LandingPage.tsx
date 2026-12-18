@@ -150,14 +150,14 @@ export function LandingPage() {
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
-                <Link to="/staff">
+                <Link to="/register">
                   <Button variant="outline" size="lg">
-                    Open Staff Console
+                    Create Account
                   </Button>
                 </Link>
-                <Link to="/admin/analytics">
+                <Link to="/login">
                   <Button variant="ghost" size="lg">
-                    View Analytics
+                    Sign In
                   </Button>
                 </Link>
               </div>

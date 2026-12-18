@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, ExternalLink, Menu } from 'lucide-react';
+import { Bell, ExternalLink, LogOut, Menu } from 'lucide-react';
 import { PLACEHOLDER_NOTIFICATIONS } from '../../data/placeholderData';
+import { useAuth } from '../../hooks/useAuth';
 import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import type { WorkspacePortal } from './Sidebar';
 
 interface WorkspaceNavbarProps {
@@ -17,6 +19,7 @@ const PORTAL_LABELS: Record<WorkspacePortal, string> = {
 };
 
 export function WorkspaceNavbar({ portal, onOpenMobileSidebar }: WorkspaceNavbarProps) {
+  const { user, logout } = useAuth();
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState(PLACEHOLDER_NOTIFICATIONS);
 
@@ -41,15 +44,17 @@ export function WorkspaceNavbar({ portal, onOpenMobileSidebar }: WorkspaceNavbar
           <div>
             <p className="text-sm font-semibold text-slate-900">{PORTAL_LABELS[portal]}</p>
             <p className="hidden text-xs text-slate-500 sm:block">
-              QueueLess 2.0 · Visual UI Preview
+              {user ? `Signed in as ${user.name}` : 'QueueLess 2.0'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <Badge tone="info" className="hidden sm:inline-flex">
-            Placeholder Data
-          </Badge>
+          {user && (
+            <Badge tone="info" className="hidden sm:inline-flex">
+              {user.role}
+            </Badge>
+          )}
 
           <Link
             to="/businesses"
@@ -108,6 +113,16 @@ export function WorkspaceNavbar({ portal, onOpenMobileSidebar }: WorkspaceNavbar
               </div>
             )}
           </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void logout()}
+            className="hidden sm:inline-flex"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </Button>
         </div>
       </div>
     </header>

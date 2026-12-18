@@ -2,13 +2,33 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+const parsePositiveInt = (
+  rawValue: string | undefined,
+  fallback: number,
+  name: string
+): number => {
+  if (!rawValue) return fallback;
+  const parsed = Number.parseInt(rawValue, 10);
+  if (Number.isNaN(parsed) || parsed <= 0) {
+    throw new Error(`Invalid ${name} environment variable: ${rawValue}`);
+  }
+  return parsed;
+};
+
 const parsePort = (rawPort: string | undefined, fallback: number): number => {
-  if (!rawPort) return fallback;
-  const parsed = Number.parseInt(rawPort, 10);
-  if (Number.isNaN(parsed) || parsed <= 0 || parsed > 65535) {
+  const parsed = parsePositiveInt(rawPort, fallback, 'PORT');
+  if (parsed > 65535) {
     throw new Error(`Invalid PORT environment variable: ${rawPort}`);
   }
   return parsed;
+};
+
+const parseDurationDays = (raw: string | undefined, fallbackDays: number): number => {
+  if (!raw) return fallbackDays;
+  const match = raw.trim().match(/^(\d+)d$/i);
+  if (match) return Number.parseInt(match[1], 10);
+  const numeric = Number.parseInt(raw, 10);
+  return Number.isNaN(numeric) || numeric <= 0 ? fallbackDays : numeric;
 };
 
 const requireEnv = (name: string): string => {
@@ -24,6 +44,12 @@ export interface EnvConfig {
   port: number;
   mongodbUri: string;
   corsOrigin: string;
+  jwtAccessSecret: string;
+  jwtRefreshSecret: string;
+  jwtAccessExpiresIn: string;
+  jwtRefreshExpiresIn: string;
+  jwtRefreshDays: number;
+  bcryptSaltRounds: number;
   mlServiceUrl: string;
   mlInternalApiKey: string;
 }
@@ -33,6 +59,12 @@ export const env: EnvConfig = {
   port: parsePort(process.env.PORT, 5000),
   mongodbUri: requireEnv('MONGODB_URI'),
   corsOrigin: process.env.CORS_ORIGIN?.trim() || 'http://localhost:5173',
+  jwtAccessSecret: requireEnv('JWT_ACCESS_SECRET'),
+  jwtRefreshSecret: requireEnv('JWT_REFRESH_SECRET'),
+  jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
+  jwtRefreshDays: parseDurationDays(process.env.JWT_REFRESH_EXPIRES_IN, 7),
+  bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, 12, 'BCRYPT_SALT_ROUNDS'),
   mlServiceUrl: process.env.ML_SERVICE_URL?.trim() || 'http://localhost:8000',
   mlInternalApiKey: process.env.ML_INTERNAL_API_KEY?.trim() || '',
 };

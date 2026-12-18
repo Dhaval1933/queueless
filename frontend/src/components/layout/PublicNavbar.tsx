@@ -1,18 +1,24 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
+import { getHomeRouteForRole } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
-
-const NAV_LINKS = [
-  { label: 'Overview', to: '/' },
-  { label: 'Explore Queues', to: '/businesses' },
-  { label: 'Customer Portal', to: '/customer' },
-  { label: 'Staff Console', to: '/staff' },
-  { label: 'Admin Suite', to: '/admin' },
-];
 
 export function PublicNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user, isAuthenticated, logout } = useAuth();
+
+  const portalLink = user ? getHomeRouteForRole(user.role) : null;
+
+  const navLinks = [
+    { label: 'Overview', to: '/' },
+    { label: 'Explore Queues', to: '/businesses' },
+    ...(user && portalLink
+      ? [{ label: `${user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace`, to: portalLink }]
+      : []),
+  ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
@@ -32,7 +38,7 @@ export function PublicNavbar() {
         </Link>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
-          {NAV_LINKS.map((item) => (
+          {navLinks.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -51,16 +57,35 @@ export function PublicNavbar() {
         </nav>
 
         <div className="hidden items-center gap-2.5 lg:flex">
-          <Link to="/customer/join">
-            <Button variant="outline" size="sm">
-              Join by QR
-            </Button>
-          </Link>
-          <Link to="/businesses">
-            <Button variant="primary" size="sm">
-              Find a Queue
-            </Button>
-          </Link>
+          {isAuthenticated && user ? (
+            <>
+              <Badge tone="info">{user.role}</Badge>
+              {portalLink && (
+                <Link to={portalLink}>
+                  <Button variant="primary" size="sm">
+                    Open Workspace
+                  </Button>
+                </Link>
+              )}
+              <Button variant="outline" size="sm" onClick={() => void logout()}>
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link to="/login">
+                <Button variant="outline" size="sm">
+                  Sign In
+                </Button>
+              </Link>
+              <Link to="/register">
+                <Button variant="primary" size="sm">
+                  Get Started
+                </Button>
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -76,7 +101,7 @@ export function PublicNavbar() {
       {mobileOpen && (
         <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden">
           <nav className="flex flex-col gap-1">
-            {NAV_LINKS.map((item) => (
+            {navLinks.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -95,16 +120,40 @@ export function PublicNavbar() {
             ))}
           </nav>
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
-            <Link to="/customer/join" onClick={() => setMobileOpen(false)}>
-              <Button variant="outline" className="w-full">
-                Join by QR
-              </Button>
-            </Link>
-            <Link to="/businesses" onClick={() => setMobileOpen(false)}>
-              <Button variant="primary" className="w-full">
-                Find a Queue
-              </Button>
-            </Link>
+            {isAuthenticated && user ? (
+              <>
+                {portalLink && (
+                  <Link to={portalLink} onClick={() => setMobileOpen(false)}>
+                    <Button variant="primary" className="w-full">
+                      Workspace
+                    </Button>
+                  </Link>
+                )}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    void logout();
+                  }}
+                >
+                  Sign Out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" onClick={() => setMobileOpen(false)}>
+                  <Button variant="outline" className="w-full">
+                    Sign In
+                  </Button>
+                </Link>
+                <Link to="/register" onClick={() => setMobileOpen(false)}>
+                  <Button variant="primary" className="w-full">
+                    Get Started
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
