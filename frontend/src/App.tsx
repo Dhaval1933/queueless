@@ -1,18 +1,72 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { AppShell } from './components/layout/AppShell';
-import { HomePage } from './pages/HomePage';
+import { PublicLayout } from './components/layout/PublicLayout';
+import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { LandingPage } from './pages/public/LandingPage';
+import { BusinessDiscoveryPage } from './pages/public/BusinessDiscoveryPage';
+import { BusinessDetailsPage } from './pages/public/BusinessDetailsPage';
+import { PublicQueueInfoPage } from './pages/public/PublicQueueInfoPage';
+import { CustomerDashboardPage } from './pages/customer/CustomerDashboardPage';
+import { JoinQueuePage } from './pages/customer/JoinQueuePage';
+import { DigitalTicketPage } from './pages/customer/DigitalTicketPage';
+import { TicketHistoryPage } from './pages/customer/TicketHistoryPage';
+import { StaffDashboardPage } from './pages/staff/StaffDashboardPage';
+import { StaffQueueManagementPage } from './pages/staff/StaffQueueManagementPage';
+import { WaitingListPage } from './pages/staff/WaitingListPage';
+import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
+import { BusinessManagementPage } from './pages/admin/BusinessManagementPage';
+import { QueueManagementPage } from './pages/admin/QueueManagementPage';
+import { StaffManagementPage } from './pages/admin/StaffManagementPage';
+import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AppShell>
+    <ToastProvider>
+      <BrowserRouter>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="*" element={<NotFoundPage />} />
+          {/* Public Routes */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/businesses" element={<BusinessDiscoveryPage />} />
+            <Route path="/businesses/:businessId" element={<BusinessDetailsPage />} />
+            <Route path="/queues/:queueId" element={<PublicQueueInfoPage />} />
+          </Route>
+
+          {/* Customer Portal Routes */}
+          <Route path="/customer" element={<WorkspaceLayout portal="customer" />}>
+            <Route index element={<CustomerDashboardPage />} />
+            <Route path="join" element={<JoinQueuePage />} />
+            <Route path="join/:queueId" element={<JoinQueuePage />} />
+            <Route path="ticket" element={<DigitalTicketPage />} />
+            <Route path="tickets/:ticketId" element={<DigitalTicketPage />} />
+            <Route path="history" element={<TicketHistoryPage />} />
+          </Route>
+
+          {/* Staff Portal Routes */}
+          <Route path="/staff" element={<WorkspaceLayout portal="staff" />}>
+            <Route index element={<StaffDashboardPage />} />
+            <Route path="queues" element={<StaffQueueManagementPage />} />
+            <Route path="queues/:queueId" element={<StaffQueueManagementPage />} />
+            <Route path="waiting" element={<WaitingListPage />} />
+          </Route>
+
+          {/* Admin Portal Routes */}
+          <Route path="/admin" element={<WorkspaceLayout portal="admin" />}>
+            <Route index element={<AdminOverviewPage />} />
+            <Route path="businesses" element={<BusinessManagementPage />} />
+            <Route path="queues" element={<QueueManagementPage />} />
+            <Route path="staff" element={<StaffManagementPage />} />
+            <Route path="analytics" element={<AnalyticsDashboardPage />} />
+          </Route>
+
+          {/* 404 Fallback */}
+          <Route element={<PublicLayout />}>
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Routes>
-      </AppShell>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ToastProvider>
   );
 }
 

@@ -1,15 +1,23 @@
 import { Link } from 'react-router-dom';
+import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 
 export function NotFoundPage() {
   return (
-    <Card title="Page not found" subtitle="The route you requested does not exist.">
-      <Link
-        to="/"
-        className="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+    <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
+      <Card
+        title="Page not found"
+        subtitle="The QueueLess route you requested does not exist."
       >
-        Back to Home
-      </Link>
-    </Card>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/">
+            <Button variant="primary">Return Home</Button>
+          </Link>
+          <Link to="/businesses">
+            <Button variant="outline">Browse Businesses</Button>
+          </Link>
+        </div>
+      </Card>
+    </div>
   );
 }
