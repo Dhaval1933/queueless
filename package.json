@@ -1,0 +1,14 @@
+{
+  "name": "queueless-monorepo",
+  "version": "2.0.0",
+  "private": true,
+  "description": "QueueLess 2.0 - Intelligent Real-Time Virtual Queue Management System",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:ml": "ml-service\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir ml-service --host 0.0.0.0 --port 8000 --reload",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
+  }
+}
