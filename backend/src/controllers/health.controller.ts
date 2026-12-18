@@ -1,16 +1,9 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { getHealthStatus } from '../services/health.service';
+import { asyncHandler } from '../utils/asyncHandler';
 
-export const getHealth = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const health = await getHealthStatus();
-    const httpStatus = health.database.connected ? 200 : 503;
-    res.status(httpStatus).json(health);
-  } catch (err) {
-    next(err);
-  }
-};
+export const getHealth = asyncHandler(async (_req: Request, res: Response): Promise<void> => {
+  const health = await getHealthStatus();
+  const httpStatus = health.database.connected ? 200 : 503;
+  res.status(httpStatus).json(health);
+});

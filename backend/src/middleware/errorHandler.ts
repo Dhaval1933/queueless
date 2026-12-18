@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
+import { ZodError } from 'zod';
 import { env } from '../config/env';
 
 export class AppError extends Error {
@@ -64,6 +65,14 @@ export const errorHandler = (
     code = err.code;
     message = err.message;
     details = err.details;
+  } else if (err instanceof ZodError) {
+    statusCode = 400;
+    code = 'VALIDATION_ERROR';
+    message = 'Request validation failed';
+    details = err.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    }));
   } else if (err instanceof mongoose.Error.ValidationError) {
     statusCode = 400;
     code = 'VALIDATION_ERROR';
@@ -78,8 +87,11 @@ export const errorHandler = (
     message = `Invalid value for field "${err.path}"`;
   } else if (isMongoDuplicateError(err)) {
     statusCode = 409;
-    code = 'DUPLICATE_KEY';
-    message = 'A record with the same unique value already exists';
+    const isActiveTicketDup = err.message.includes('uniq_active_customer_ticket_per_queue');
+    code = isActiveTicketDup ? 'DUPLICATE_ACTIVE_TICKET' : 'DUPLICATE_KEY';
+    message = isActiveTicketDup
+      ? 'Customer already has an active ticket in this queue'
+      : 'A record with the same unique value already exists';
     details = err.keyValue;
   } else if (isJsonSyntaxError(err)) {
     statusCode = 400;

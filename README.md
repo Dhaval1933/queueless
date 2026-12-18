@@ -78,3 +78,13 @@ Or run directly inside each service folder:
 - **Frontend:** `http://localhost:5173`
 - **Backend:** `GET http://localhost:5000/api/health`
 - **ML Service:** `GET http://localhost:8000/health`
+
+## Database Architecture
+
+See [backend/DATABASE.md](./backend/DATABASE.md) for the Mongoose schemas, ER diagram, partial unique active-ticket index, atomic counter strategy, and MongoDB Replica Set transaction requirements.
+
+Verify models and database invariants directly against your configured MongoDB URI:
+
+```powershell
+npm --prefix backend run verify:models
+```

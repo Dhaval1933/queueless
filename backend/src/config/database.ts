@@ -12,18 +12,34 @@ export interface DatabaseStatus {
   connected: boolean;
   state: string;
   name: string | null;
+  replicaSet: boolean;
 }
+
+export const checkReplicaSetSupport = async (): Promise<boolean> => {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+    return false;
+  }
+
+  try {
+    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    return Boolean(hello && typeof hello.setName === 'string' && hello.setName.length > 0);
+  } catch {
+    return false;
+  }
+};
 
 export const connectDatabase = async (): Promise<void> => {
   mongoose.set('strictQuery', true);
-  mongoose.set('sanitizeFilter', true);
 
   await mongoose.connect(env.mongodbUri, {
     serverSelectionTimeoutMS: 10000,
   });
 
   const { name, host } = mongoose.connection;
-  console.log(`[database] Connected to MongoDB (db: ${name}, host: ${host})`);
+  const replicaSet = await checkReplicaSetSupport();
+  console.log(
+    `[database] Connected to MongoDB (db: ${name}, host: ${host}, replicaSet: ${replicaSet})`
+  );
 };
 
 export const disconnectDatabase = async (): Promise<void> => {
@@ -40,21 +56,25 @@ export const getDatabaseStatus = async (): Promise<DatabaseStatus> => {
       connected: false,
       state,
       name: mongoose.connection.name || null,
+      replicaSet: false,
     };
   }
 
   try {
     await mongoose.connection.db.admin().ping();
+    const replicaSet = await checkReplicaSetSupport();
     return {
       connected: true,
       state,
       name: mongoose.connection.name || null,
+      replicaSet,
     };
   } catch {
     return {
       connected: false,
       state: 'ping_failed',
       name: mongoose.connection.name || null,
+      replicaSet: false,
     };
   }
 };
