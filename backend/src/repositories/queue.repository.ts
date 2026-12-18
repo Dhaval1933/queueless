@@ -1,4 +1,5 @@
-import type { ClientSession } from 'mongoose';
+import type { ClientSession, FilterQuery } from 'mongoose';
+import type { QueueStatus } from '../constants/enums';
 import { Queue, type QueueDocument } from '../models';
 import { BaseRepository } from './base.repository';
 
@@ -7,8 +8,37 @@ export class QueueRepository extends BaseRepository<QueueDocument> {
     super(Queue);
   }
 
-  async findByBusinessId(businessId: string, session?: ClientSession): Promise<QueueDocument[]> {
-    return this.findMany({ businessId }, { sort: { createdAt: 1 } }, session);
+  async findByBusinessId(
+    businessId: string,
+    status?: QueueStatus,
+    session?: ClientSession
+  ): Promise<QueueDocument[]> {
+    const filter: FilterQuery<QueueDocument> = { businessId };
+    if (status) {
+      filter.status = status;
+    }
+    return this.findMany(filter, { sort: { createdAt: 1 } }, session);
+  }
+
+  async findActiveQueues(businessId?: string): Promise<QueueDocument[]> {
+    const filter: FilterQuery<QueueDocument> = { status: 'OPEN' };
+    if (businessId) {
+      filter.businessId = businessId;
+    }
+    return this.model
+      .find(filter)
+      .populate('businessId', 'name address')
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  async findByIds(ids: string[]): Promise<QueueDocument[]> {
+    if (ids.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: ids } })
+      .populate('businessId', 'name address')
+      .sort({ createdAt: 1 })
+      .exec();
   }
 
   /**

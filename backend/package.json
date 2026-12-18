@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "verify:models": "tsx src/scripts/verifyModels.ts",
-    "verify:auth": "tsx src/scripts/verifyAuth.ts"
+    "verify:auth": "tsx src/scripts/verifyAuth.ts",
+    "verify:business-queue": "tsx src/scripts/verifyBusinessQueue.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

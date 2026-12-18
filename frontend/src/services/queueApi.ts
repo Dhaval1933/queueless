@@ -1,39 +1,73 @@
 import { apiClient } from './apiClient';
-import type { QueueItem, QueueStatus } from '../types/domain';
+import type { ApiQueue, CreateQueuePayload, UpdateQueuePayload } from '../types/api';
+import type { QueueStatus } from '../types/domain';
 
-/**
- * Queue & QR REST API contract.
- * Connected to live backend routes in later integration stages.
- */
+interface ApiEnvelope<T> {
+  success: true;
+  data: T;
+}
+
 export const queueApi = {
-  listByBusiness: async (businessId: string) => {
-    const response = await apiClient.get<{ data: QueueItem[] }>(
-      `/v1/businesses/${businessId}/queues`
-    );
-    return response.data;
-  },
-
-  getPublicState: async (queueId: string) => {
-    const response = await apiClient.get<{ data: QueueItem }>(`/v1/queues/${queueId}/state`);
-    return response.data;
-  },
-
-  resolveQrToken: async (qrToken: string) => {
-    const response = await apiClient.get<{ data: QueueItem }>(`/v1/qr/${qrToken}`);
-    return response.data;
-  },
-
-  updateStatus: async (queueId: string, status: QueueStatus) => {
-    const response = await apiClient.patch<{ data: QueueItem }>(`/v1/queues/${queueId}/status`, {
-      status,
+  listActive: async (businessId?: string): Promise<ApiQueue[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueue[]>>('/queues/active', {
+      params: businessId ? { businessId } : undefined,
     });
-    return response.data;
+    return response.data.data;
   },
 
-  rotateQr: async (queueId: string) => {
-    const response = await apiClient.post<{ data: { qrToken: string } }>(
-      `/v1/queues/${queueId}/qr/rotate`
+  listAssigned: async (): Promise<ApiQueue[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueue[]>>('/queues/assigned');
+    return response.data.data;
+  },
+
+  listByBusiness: async (businessId: string, status?: QueueStatus): Promise<ApiQueue[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueue[]>>(
+      `/businesses/${businessId}/queues`,
+      { params: status ? { status } : undefined }
     );
-    return response.data;
+    return response.data.data;
+  },
+
+  getById: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueue>>(`/queues/${queueId}`);
+    return response.data.data;
+  },
+
+  getManaged: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.get<ApiEnvelope<ApiQueue>>(`/queues/${queueId}/manage`);
+    return response.data.data;
+  },
+
+  create: async (businessId: string, payload: CreateQueuePayload): Promise<ApiQueue> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueue>>(
+      `/businesses/${businessId}/queues`,
+      payload
+    );
+    return response.data.data;
+  },
+
+  update: async (queueId: string, payload: UpdateQueuePayload): Promise<ApiQueue> => {
+    const response = await apiClient.patch<ApiEnvelope<ApiQueue>>(`/queues/${queueId}`, payload);
+    return response.data.data;
+  },
+
+  activate: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueue>>(`/queues/${queueId}/activate`);
+    return response.data.data;
+  },
+
+  pause: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueue>>(`/queues/${queueId}/pause`);
+    return response.data.data;
+  },
+
+  resume: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueue>>(`/queues/${queueId}/resume`);
+    return response.data.data;
+  },
+
+  close: async (queueId: string): Promise<ApiQueue> => {
+    const response = await apiClient.post<ApiEnvelope<ApiQueue>>(`/queues/${queueId}/close`);
+    return response.data.data;
   },
 };

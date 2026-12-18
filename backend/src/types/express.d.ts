@@ -12,11 +12,18 @@ export interface BusinessAccessContext {
   assignedQueues: string[];
 }
 
+export interface QueueAccessContext {
+  queueId: string;
+  businessId: string;
+  isOwner: boolean;
+}
+
 declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUser;
       businessAccess?: BusinessAccessContext;
+      queueAccess?: QueueAccessContext;
     }
   }
 }

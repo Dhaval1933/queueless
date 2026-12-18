@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AxiosError } from 'axios';
+import { Plus, Trash2, UserCheck } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -7,119 +8,222 @@ import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { FormField, SelectInput, TextInput } from '../../components/ui/FormFields';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/ToastProvider';
-import { PLACEHOLDER_BUSINESSES, PLACEHOLDER_STAFF } from '../../data/placeholderData';
-import type { StaffMember } from '../../types/domain';
-import { formatDurationSec } from '../../utils/formatters';
+import { businessApi } from '../../services/businessApi';
+import { queueApi } from '../../services/queueApi';
+import type { ApiBusiness, ApiBusinessStaff, ApiQueue } from '../../types/api';
 
 export function StaffManagementPage() {
   const { showToast } = useToast();
-  const [search, setSearch] = useState('');
-  const [businessFilter, setBusinessFilter] = useState('ALL');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [businesses, setBusinesses] = useState<ApiBusiness[]>([]);
+  const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
+  const [queues, setQueues] = useState<ApiQueue[]>([]);
+  const [staffList, setStaffList] = useState<ApiBusinessStaff[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [staffName, setStaffName] = useState('');
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const [staffEmail, setStaffEmail] = useState('');
-  const [counterLabel, setCounterLabel] = useState('');
+  const [selectedQueueIds, setSelectedQueueIds] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return PLACEHOLDER_STAFF.filter((s) => {
-      if (businessFilter !== 'ALL' && s.businessId !== businessFilter) return false;
-      if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q) ||
-        s.counterLabel.toLowerCase().includes(q)
-      );
-    });
-  }, [search, businessFilter]);
+  const [assignModalStaff, setAssignModalStaff] = useState<ApiBusinessStaff | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<ApiBusinessStaff | null>(null);
 
-  const openCreate = () => {
-    setEditingStaff(null);
-    setStaffName('');
+  const loadBusinessContext = useCallback(async (businessId: string) => {
+    const [queueItems, staffItems] = await Promise.all([
+      queueApi.listByBusiness(businessId),
+      businessApi.listStaff(businessId),
+    ]);
+    setQueues(queueItems);
+    setStaffList(staffItems);
+  }, []);
+
+  const loadInitial = useCallback(
+    async (preferredBizId?: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const owned = await businessApi.listMine();
+        setBusinesses(owned);
+        const targetBizId =
+          preferredBizId && owned.some((b) => b.id === preferredBizId)
+            ? preferredBizId
+            : owned[0]?.id || '';
+        setSelectedBusinessId(targetBizId);
+
+        if (targetBizId) {
+          await loadBusinessContext(targetBizId);
+        } else {
+          setQueues([]);
+          setStaffList([]);
+        }
+      } catch (err) {
+        const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+        setError(axiosErr.response?.data?.error?.message || 'Failed to load staff assignments.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadBusinessContext]
+  );
+
+  useEffect(() => {
+    void loadInitial();
+  }, [loadInitial]);
+
+  const handleSelectBusiness = async (businessId: string) => {
+    setSelectedBusinessId(businessId);
+    setLoading(true);
+    setError(null);
+    try {
+      await loadBusinessContext(businessId);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setError(axiosErr.response?.data?.error?.message || 'Failed to load staff.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleQueueSelection = (queueId: string) => {
+    setSelectedQueueIds((prev) =>
+      prev.includes(queueId) ? prev.filter((id) => id !== queueId) : [...prev, queueId]
+    );
+  };
+
+  const openAddModal = () => {
     setStaffEmail('');
-    setCounterLabel('Counter 1');
-    setModalOpen(true);
+    setSelectedQueueIds([]);
+    setFormError(null);
+    setAddModalOpen(true);
   };
 
-  const openEdit = (member: StaffMember) => {
-    setEditingStaff(member);
-    setStaffName(member.name);
-    setStaffEmail(member.email);
-    setCounterLabel(member.counterLabel);
-    setModalOpen(true);
+  const openAssignModal = (member: ApiBusinessStaff) => {
+    setAssignModalStaff(member);
+    setSelectedQueueIds(member.assignedQueues.map((q) => q._id));
+    setFormError(null);
   };
 
-  const columns: DataTableColumn<StaffMember>[] = [
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (!staffEmail.trim()) {
+      setFormError('Staff user email is required.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await businessApi.addStaff(selectedBusinessId, {
+        email: staffEmail.trim(),
+        assignedQueues: selectedQueueIds,
+      });
+      showToast({
+        title: 'Staff member added',
+        message: `${staffEmail.trim()} assigned to business.`,
+        tone: 'success',
+      });
+      setAddModalOpen(false);
+      await loadBusinessContext(selectedBusinessId);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setFormError(axiosErr.response?.data?.error?.message || 'Unable to add staff member.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveQueueAssignments = async () => {
+    if (!assignModalStaff) return;
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await businessApi.assignStaffQueues(
+        selectedBusinessId,
+        assignModalStaff._id,
+        selectedQueueIds
+      );
+      showToast({
+        title: 'Queue assignments updated',
+        message: `Updated queues for ${assignModalStaff.userId.name}.`,
+        tone: 'success',
+      });
+      setAssignModalStaff(null);
+      await loadBusinessContext(selectedBusinessId);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setFormError(axiosErr.response?.data?.error?.message || 'Unable to assign queues.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRemoveStaff = async () => {
+    if (!removeTarget) return;
+    setSubmitting(true);
+    try {
+      await businessApi.removeStaff(selectedBusinessId, removeTarget._id);
+      showToast({
+        title: 'Staff removed',
+        message: `${removeTarget.userId.name} removed from business.`,
+        tone: 'info',
+      });
+      setRemoveTarget(null);
+      await loadBusinessContext(selectedBusinessId);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      showToast({
+        title: 'Removal failed',
+        message: axiosErr.response?.data?.error?.message || 'Unable to remove staff member.',
+        tone: 'error',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const columns: DataTableColumn<ApiBusinessStaff>[] = [
     {
-      key: 'name',
+      key: 'user',
       header: 'Staff Member',
       render: (row) => (
         <div>
-          <p className="font-semibold text-slate-900">{row.name}</p>
-          <p className="text-xs text-slate-500">{row.email}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'business',
-      header: 'Location & Counter',
-      render: (row) => (
-        <div>
-          <p className="text-xs font-medium text-slate-800">{row.businessName}</p>
-          <p className="text-xs text-slate-500">{row.counterLabel}</p>
+          <p className="font-semibold text-slate-900">{row.userId.name}</p>
+          <p className="text-xs text-slate-500">{row.userId.email}</p>
         </div>
       ),
     },
     {
       key: 'queues',
       header: 'Assigned Queues',
-      render: (row) => (
-        <div className="flex flex-wrap gap-1">
-          {row.assignedQueueNames.map((qName) => (
-            <Badge key={qName} tone="neutral">
-              {qName}
-            </Badge>
-          ))}
-        </div>
-      ),
-    },
-    {
-      key: 'served',
-      header: 'Served Today',
-      render: (row) => (
-        <span className="tabular-nums text-xs font-semibold text-slate-800">
-          {row.servedToday} ({formatDurationSec(row.avgServiceSec)} avg)
-        </span>
-      ),
-    },
-    {
-      key: 'presence',
-      header: 'Presence',
-      render: (row) => (
-        <Badge
-          tone={
-            row.presence === 'ACTIVE'
-              ? 'success'
-              : row.presence === 'BREAK'
-                ? 'warning'
-                : 'neutral'
-          }
-          dot
-        >
-          {row.presence}
-        </Badge>
-      ),
+      render: (row) =>
+        row.assignedQueues.length === 0 ? (
+          <span className="text-xs text-slate-400">No queues assigned</span>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {row.assignedQueues.map((q) => (
+              <Badge key={q._id} tone="info">
+                {q.name}
+              </Badge>
+            ))}
+          </div>
+        ),
     },
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
       render: (row) => (
-        <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-          Manage
-        </Button>
+        <div className="flex justify-end gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => openAssignModal(row)}>
+            <UserCheck className="h-3.5 w-3.5" />
+            Assign Queues
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setRemoveTarget(row)}>
+            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+          </Button>
+        </div>
       ),
     },
   ];
@@ -132,92 +236,182 @@ export function StaffManagementPage() {
             Staff Management
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Assign counter operators to service queues and monitor daily throughput.
+            Add registered STAFF accounts to your business and scope their assigned queues.
           </p>
         </div>
-        <Button variant="primary" onClick={openCreate}>
+        <Button variant="primary" onClick={openAddModal} disabled={!selectedBusinessId}>
           <Plus className="h-4 w-4" />
           Add Staff Member
         </Button>
       </div>
 
       <Card>
-        <div className="grid gap-4 sm:grid-cols-12">
-          <div className="relative sm:col-span-8">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <TextInput
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search staff name, email, or counter..."
-              className="pl-9"
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <SelectInput value={businessFilter} onChange={(e) => setBusinessFilter(e.target.value)}>
-              <option value="ALL">All Locations</option>
-              {PLACEHOLDER_BUSINESSES.map((b) => (
+        <FormField label="Select Business Location" htmlFor="stf-biz-select">
+          <SelectInput
+            id="stf-biz-select"
+            value={selectedBusinessId}
+            disabled={businesses.length === 0}
+            onChange={(e) => void handleSelectBusiness(e.target.value)}
+          >
+            {businesses.length === 0 ? (
+              <option value="">No businesses found</option>
+            ) : (
+              businesses.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
-              ))}
-            </SelectInput>
-          </div>
-        </div>
+              ))
+            )}
+          </SelectInput>
+        </FormField>
       </Card>
 
-      <DataTable columns={columns} data={filtered} keyExtractor={(row) => row.id} />
+      <DataTable
+        columns={columns}
+        data={staffList}
+        keyExtractor={(row) => row._id}
+        isLoading={loading}
+        error={error}
+        onRetry={() => void loadInitial(selectedBusinessId)}
+        emptyTitle="No staff assigned yet"
+        emptyDescription="Add a registered user with the STAFF role to grant queue access."
+        emptyActionLabel={selectedBusinessId ? 'Add Staff Member' : undefined}
+        onEmptyAction={selectedBusinessId ? openAddModal : undefined}
+      />
 
+      {/* Add Staff Modal */}
       <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingStaff ? `Manage ${editingStaff.name}` : 'Add Staff Member'}
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Add Staff Member"
+        subtitle="The user must already have an account with role STAFF"
         footer={
           <>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>
+            <Button variant="outline" onClick={() => setAddModalOpen(false)}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setModalOpen(false);
-                showToast({
-                  title: editingStaff ? 'Staff Updated (Preview)' : 'Staff Added (Preview)',
-                  message: `${staffName || 'Operator'} assignment validated.`,
-                  tone: 'success',
-                });
-              }}
-            >
-              Save Assignment
+            <Button type="submit" form="add-staff-form" variant="primary" loading={submitting}>
+              Add Staff
             </Button>
           </>
         }
       >
-        <div className="space-y-4">
-          <FormField label="Full Name" htmlFor="stf-name" required>
+        <form id="add-staff-form" onSubmit={handleAddStaff} className="space-y-4">
+          {formError && <p className="text-xs font-medium text-rose-600">{formError}</p>}
+          <FormField label="Staff User Email" htmlFor="add-stf-email" required>
             <TextInput
-              id="stf-name"
-              value={staffName}
-              onChange={(e) => setStaffName(e.target.value)}
-              placeholder="e.g. Maya Lin"
-            />
-          </FormField>
-          <FormField label="Work Email" htmlFor="stf-email" required>
-            <TextInput
-              id="stf-email"
+              id="add-stf-email"
               type="email"
               value={staffEmail}
               onChange={(e) => setStaffEmail(e.target.value)}
-              placeholder="operator@organization.com"
+              placeholder="staff@organization.com"
             />
           </FormField>
-          <FormField label="Default Counter Label" htmlFor="stf-counter">
-            <TextInput
-              id="stf-counter"
-              value={counterLabel}
-              onChange={(e) => setCounterLabel(e.target.value)}
-            />
-          </FormField>
+          <div>
+            <p className="mb-2 text-sm font-medium text-slate-700">Assigned Queues</p>
+            {queues.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No queues exist for this business yet. You can assign queues later.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {queues.map((q) => (
+                  <label
+                    key={q._id}
+                    className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedQueueIds.includes(q._id)}
+                        onChange={() => toggleQueueSelection(q._id)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#2558B8]"
+                      />
+                      <span className="font-medium text-slate-900">{q.name}</span>
+                    </span>
+                    <Badge tone="neutral">{q.status}</Badge>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </form>
+      </Modal>
+
+      {/* Assign Queues Modal */}
+      <Modal
+        open={Boolean(assignModalStaff)}
+        onClose={() => setAssignModalStaff(null)}
+        title={assignModalStaff ? `Assign Queues — ${assignModalStaff.userId.name}` : ''}
+        subtitle="Staff operators can only view and manage their assigned queues"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAssignModalStaff(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={submitting}
+              onClick={() => void handleSaveQueueAssignments()}
+            >
+              Save Assignments
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          {formError && <p className="text-xs font-medium text-rose-600">{formError}</p>}
+          {queues.length === 0 ? (
+            <p className="text-sm text-slate-500">No queues available in this business.</p>
+          ) : (
+            queues.map((q) => (
+              <label
+                key={q._id}
+                className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50"
+              >
+                <span className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={selectedQueueIds.includes(q._id)}
+                    onChange={() => toggleQueueSelection(q._id)}
+                    className="h-4 w-4 rounded border-slate-300 text-[#2558B8]"
+                  />
+                  <span className="font-medium text-slate-900">{q.name}</span>
+                </span>
+                <Badge tone="neutral">{q.status}</Badge>
+              </label>
+            ))
+          )}
         </div>
+      </Modal>
+
+      {/* Remove Confirmation Modal */}
+      <Modal
+        open={Boolean(removeTarget)}
+        onClose={() => setRemoveTarget(null)}
+        title="Remove Staff Member?"
+        subtitle={
+          removeTarget ? `${removeTarget.userId.name} (${removeTarget.userId.email})` : undefined
+        }
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setRemoveTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={submitting}
+              onClick={() => void handleRemoveStaff()}
+            >
+              Remove Staff
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          They will immediately lose access to all queues belonging to this business.
+        </p>
       </Modal>
     </div>
   );

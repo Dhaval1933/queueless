@@ -95,6 +95,8 @@ const businessSchema = new Schema<BusinessDocument>(
 );
 
 businessSchema.index({ ownerId: 1 }, { name: 'idx_business_owner' });
+businessSchema.index({ ownerId: 1, createdAt: -1 }, { name: 'idx_business_owner_recent' });
+businessSchema.index({ createdAt: -1 }, { name: 'idx_business_created_at' });
 businessSchema.index({ name: 1 }, { name: 'idx_business_name' });
 businessSchema.index(
   { ownerId: 1, name: 1 },

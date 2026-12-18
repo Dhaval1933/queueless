@@ -1,31 +1,95 @@
 import { apiClient } from './apiClient';
-import type { Business } from '../types/domain';
+import type {
+  ApiBusiness,
+  ApiBusinessStaff,
+  ApiQueue,
+  CreateBusinessPayload,
+  OperatingHour,
+  UpdateBusinessPayload,
+} from '../types/api';
 
-/**
- * Business REST API contract.
- * Connected to live backend routes in later integration stages.
- */
+interface ApiEnvelope<T> {
+  success: true;
+  data: T;
+}
+
 export const businessApi = {
-  list: async (params?: { category?: string; search?: string }) => {
-    const response = await apiClient.get<{ data: Business[] }>('/v1/businesses', { params });
-    return response.data;
+  listPublic: async (search?: string): Promise<ApiBusiness[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiBusiness[]>>('/businesses', {
+      params: search ? { search } : undefined,
+    });
+    return response.data.data;
   },
 
-  getById: async (businessId: string) => {
-    const response = await apiClient.get<{ data: Business }>(`/v1/businesses/${businessId}`);
-    return response.data;
+  listMine: async (): Promise<ApiBusiness[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiBusiness[]>>('/businesses/mine');
+    return response.data.data;
   },
 
-  create: async (payload: Partial<Business>) => {
-    const response = await apiClient.post<{ data: Business }>('/v1/businesses', payload);
-    return response.data;
+  getDetails: async (
+    businessId: string
+  ): Promise<{ business: ApiBusiness; queues: ApiQueue[] }> => {
+    const response = await apiClient.get<
+      ApiEnvelope<{ business: ApiBusiness; queues: ApiQueue[] }>
+    >(`/businesses/${businessId}`);
+    return response.data.data;
   },
 
-  update: async (businessId: string, payload: Partial<Business>) => {
-    const response = await apiClient.patch<{ data: Business }>(
-      `/v1/businesses/${businessId}`,
+  create: async (payload: CreateBusinessPayload): Promise<ApiBusiness> => {
+    const response = await apiClient.post<ApiEnvelope<ApiBusiness>>('/businesses', payload);
+    return response.data.data;
+  },
+
+  update: async (businessId: string, payload: UpdateBusinessPayload): Promise<ApiBusiness> => {
+    const response = await apiClient.patch<ApiEnvelope<ApiBusiness>>(
+      `/businesses/${businessId}`,
       payload
     );
-    return response.data;
+    return response.data.data;
+  },
+
+  updateOperatingHours: async (
+    businessId: string,
+    operatingHours: OperatingHour[]
+  ): Promise<ApiBusiness> => {
+    const response = await apiClient.put<ApiEnvelope<ApiBusiness>>(
+      `/businesses/${businessId}/operating-hours`,
+      { operatingHours }
+    );
+    return response.data.data;
+  },
+
+  listStaff: async (businessId: string): Promise<ApiBusinessStaff[]> => {
+    const response = await apiClient.get<ApiEnvelope<ApiBusinessStaff[]>>(
+      `/businesses/${businessId}/staff`
+    );
+    return response.data.data;
+  },
+
+  addStaff: async (
+    businessId: string,
+    payload: { email: string; assignedQueues: string[] }
+  ): Promise<ApiBusinessStaff> => {
+    const response = await apiClient.post<ApiEnvelope<ApiBusinessStaff>>(
+      `/businesses/${businessId}/staff`,
+      payload
+    );
+    return response.data.data;
+  },
+
+  assignStaffQueues: async (
+    businessId: string,
+    staffId: string,
+    assignedQueues: string[]
+  ): Promise<ApiBusinessStaff> => {
+    const response = await apiClient.patch<ApiEnvelope<ApiBusinessStaff>>(
+      `/businesses/${businessId}/staff/${staffId}/queues`,
+      { assignedQueues }
+    );
+    return response.data.data;
+  },
+
+  removeStaff: async (businessId: string, staffId: string): Promise<void> => {
+    await apiClient.delete(`/businesses/${businessId}/staff/${staffId}`);
   },
 };

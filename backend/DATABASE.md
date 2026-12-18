@@ -107,10 +107,13 @@ Clean numerical training & analytics records written upon ticket completion.
 | `users` | `{ email: 1 }` | `unique: true` | Login lookup & uniqueness |
 | `users` | `{ role: 1 }` | `idx_user_role` | Admin role filtering |
 | `businesses` | `{ ownerId: 1, name: 1 }` | `unique: true` | Prevent duplicate business names per owner |
+| `businesses` | `{ ownerId: 1, createdAt: -1 }` | `idx_business_owner_recent` | Fast owner dashboard business listing |
+| `businesses` | `{ createdAt: -1 }` | `idx_business_created_at` | Public directory sorting |
 | `businessstaffs` | `{ businessId: 1, userId: 1 }` | `unique: true` | One staff membership record per business/user |
 | `businessstaffs` | `{ assignedQueues: 1 }` | `idx_staff_assigned_queues` | Queue authorization checks |
 | `queues` | `{ businessId: 1, name: 1 }` | `unique: true` | Unique queue names within a business |
 | `queues` | `{ businessId: 1, status: 1 }` | `idx_queue_business_status` | Public open-queue queries |
+| `queues` | `{ status: 1, createdAt: -1 }` | `idx_queue_active_status` | Global active-queues listing |
 | `tickets` | `{ queueId: 1, customerId: 1 }` | `unique: true`, **`partialFilterExpression: { status: { $in: ["WAITING", "CALLED", "SERVING"] } }`** | **Prevents duplicate active tickets per customer per queue**, while allowing re-join once a ticket reaches `SERVED`, `CANCELLED`, `NO_SHOW`, or `SKIPPED` |
 | `tickets` | `{ queueId: 1, ticketNumber: 1 }` | `unique: true` | Guarantees strictly unique sequence numbers per queue |
 | `tickets` | `{ queueId: 1, status: 1, ticketNumber: 1 }` | `idx_queue_status_call_next` | Powers atomic FIFO `Call Next` (`findOneAndUpdate`) and waiting count queries |

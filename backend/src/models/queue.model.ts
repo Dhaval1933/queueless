@@ -74,5 +74,6 @@ const queueSchema = new Schema<QueueDocument>(
 
 queueSchema.index({ businessId: 1, name: 1 }, { unique: true, name: 'uniq_business_queue_name' });
 queueSchema.index({ businessId: 1, status: 1 }, { name: 'idx_queue_business_status' });
+queueSchema.index({ status: 1, createdAt: -1 }, { name: 'idx_queue_active_status' });
 
 export const Queue: Model<QueueDocument> = model<QueueDocument>('Queue', queueSchema);

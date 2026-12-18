@@ -1,104 +1,202 @@
-import { useMemo, useState } from 'react';
-import { Plus, QrCode, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AxiosError } from 'axios';
+import { Pause, Play, Plus, PowerOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
-import { FormField, SelectInput, TextInput } from '../../components/ui/FormFields';
+import { FormField, SelectInput, TextArea, TextInput } from '../../components/ui/FormFields';
 import { Modal } from '../../components/ui/Modal';
-import { QrCodePreview } from '../../components/ui/QrCodePreview';
 import { QueueStatusBadge } from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/ToastProvider';
-import { PLACEHOLDER_BUSINESSES, PLACEHOLDER_QUEUES } from '../../data/placeholderData';
-import type { QueueItem, QueueStatus } from '../../types/domain';
+import { businessApi } from '../../services/businessApi';
+import { queueApi } from '../../services/queueApi';
+import type { ApiBusiness, ApiQueue } from '../../types/api';
+import type { QueueStatus } from '../../types/domain';
 import { formatDurationSec } from '../../utils/formatters';
 
 export function QueueManagementPage() {
   const { showToast } = useToast();
-  const [businessFilter, setBusinessFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | QueueStatus>('ALL');
-  const [formModalOpen, setFormModalOpen] = useState(false);
-  const [qrModalQueue, setQrModalQueue] = useState<QueueItem | null>(null);
-  const [editingQueue, setEditingQueue] = useState<QueueItem | null>(null);
+  const [businesses, setBusinesses] = useState<ApiBusiness[]>([]);
+  const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
+  const [queues, setQueues] = useState<ApiQueue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingQueue, setEditingQueue] = useState<ApiQueue | null>(null);
   const [queueName, setQueueName] = useState('');
-  const [queuePrefix, setQueuePrefix] = useState('A');
-  const [queueCapacity, setQueueCapacity] = useState('50');
-  const [queueBusinessId, setQueueBusinessId] = useState(PLACEHOLDER_BUSINESSES[0].id);
+  const [queueDescription, setQueueDescription] = useState('');
+  const [avgServiceSec, setAvgServiceSec] = useState('300');
+  const [initialStatus, setInitialStatus] = useState<QueueStatus>('OPEN');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    return PLACEHOLDER_QUEUES.filter((q) => {
-      if (businessFilter !== 'ALL' && q.businessId !== businessFilter) return false;
-      if (statusFilter !== 'ALL' && q.status !== statusFilter) return false;
-      return true;
-    });
-  }, [businessFilter, statusFilter]);
+  const loadBusinessesAndQueues = useCallback(async (preferredBizId?: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const owned = await businessApi.listMine();
+      setBusinesses(owned);
+      const targetBizId =
+        preferredBizId && owned.some((b) => b.id === preferredBizId)
+          ? preferredBizId
+          : owned[0]?.id || '';
+      setSelectedBusinessId(targetBizId);
 
-  const openCreate = () => {
+      if (targetBizId) {
+        const list = await queueApi.listByBusiness(targetBizId);
+        setQueues(list);
+      } else {
+        setQueues([]);
+      }
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setError(axiosErr.response?.data?.error?.message || 'Failed to load queues.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBusinessesAndQueues();
+  }, [loadBusinessesAndQueues]);
+
+  const handleSelectBusiness = async (businessId: string) => {
+    setSelectedBusinessId(businessId);
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await queueApi.listByBusiness(businessId);
+      setQueues(list);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setError(axiosErr.response?.data?.error?.message || 'Failed to load queues.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openCreateModal = () => {
     setEditingQueue(null);
     setQueueName('');
-    setQueuePrefix('Q');
-    setQueueCapacity('40');
-    setQueueBusinessId(PLACEHOLDER_BUSINESSES[0].id);
-    setFormModalOpen(true);
+    setQueueDescription('');
+    setAvgServiceSec('300');
+    setInitialStatus('OPEN');
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const openEdit = (q: QueueItem) => {
-    setEditingQueue(q);
-    setQueueName(q.name);
-    setQueuePrefix(q.prefix);
-    setQueueCapacity(String(q.maxCapacity));
-    setQueueBusinessId(q.businessId);
-    setFormModalOpen(true);
+  const openEditModal = (queue: ApiQueue) => {
+    setEditingQueue(queue);
+    setQueueName(queue.name);
+    setQueueDescription(queue.description);
+    setAvgServiceSec(String(queue.averageServiceTime));
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSaveQueue = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormModalOpen(false);
-    showToast({
-      title: editingQueue ? 'Queue Updated (Preview)' : 'Queue Created (Preview)',
-      message: `${queueName || 'New Queue'} configuration validated.`,
-      tone: 'success',
-    });
+    setFormError(null);
+
+    const parsedSeconds = Number.parseInt(avgServiceSec, 10);
+    if (queueName.trim().length < 2) {
+      setFormError('Queue name must be at least 2 characters.');
+      return;
+    }
+    if (Number.isNaN(parsedSeconds) || parsedSeconds < 10 || parsedSeconds > 14400) {
+      setFormError('Default service duration must be between 10 and 14400 seconds.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (editingQueue) {
+        await queueApi.update(editingQueue._id, {
+          name: queueName.trim(),
+          description: queueDescription.trim(),
+          averageServiceTime: parsedSeconds,
+        });
+        showToast({
+          title: 'Queue updated',
+          message: `${queueName.trim()} settings saved.`,
+          tone: 'success',
+        });
+      } else {
+        await queueApi.create(selectedBusinessId, {
+          name: queueName.trim(),
+          description: queueDescription.trim(),
+          averageServiceTime: parsedSeconds,
+          status: initialStatus,
+        });
+        showToast({
+          title: 'Queue created',
+          message: `${queueName.trim()} is ready.`,
+          tone: 'success',
+        });
+      }
+      setModalOpen(false);
+      await handleSelectBusiness(selectedBusinessId);
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setFormError(axiosErr.response?.data?.error?.message || 'Unable to save queue.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const columns: DataTableColumn<QueueItem>[] = [
+  const handleLifecycle = async (
+    queue: ApiQueue,
+    action: 'activate' | 'pause' | 'resume' | 'close'
+  ) => {
+    setActionBusyId(queue._id);
+    try {
+      const updated = await queueApi[action](queue._id);
+      setQueues((prev) => prev.map((q) => (q._id === updated._id ? updated : q)));
+      showToast({
+        title: `Queue ${updated.status.toLowerCase()}`,
+        message: `${updated.name} is now ${updated.status}.`,
+        tone: 'success',
+      });
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      showToast({
+        title: 'Transition failed',
+        message: axiosErr.response?.data?.error?.message || 'Unable to change queue status.',
+        tone: 'error',
+      });
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const columns: DataTableColumn<ApiQueue>[] = [
     {
       key: 'name',
       header: 'Queue',
       render: (row) => (
-        <div className="flex items-center gap-2.5">
-          <span className="rounded bg-[#0B162C] px-2 py-0.5 font-mono text-xs font-semibold text-white">
-            {row.prefix}
-          </span>
-          <div>
-            <p className="font-semibold text-slate-900">{row.name}</p>
-            <p className="text-xs text-slate-500">{row.businessName}</p>
-          </div>
+        <div>
+          <p className="font-semibold text-slate-900">{row.name}</p>
+          <p className="text-xs text-slate-500">{row.description || 'No description'}</p>
         </div>
       ),
     },
     {
-      key: 'capacity',
-      header: 'Waiting / Cap',
+      key: 'duration',
+      header: 'Default Service Time',
       render: (row) => (
         <span className="tabular-nums text-xs font-medium text-slate-800">
-          {row.waitingCount} / {row.maxCapacity}
+          {formatDurationSec(row.averageServiceTime)} ({row.averageServiceTime}s)
         </span>
       ),
     },
     {
-      key: 'staff',
-      header: 'Staff',
+      key: 'counter',
+      header: 'Ticket Counter',
       render: (row) => (
-        <span className="tabular-nums text-xs text-slate-700">{row.activeStaffCount}</span>
-      ),
-    },
-    {
-      key: 'eta',
-      header: 'Est. Wait',
-      render: (row) => (
-        <span className="tabular-nums text-xs font-medium text-slate-800">
-          {row.status === 'CLOSED' ? '—' : formatDurationSec(row.estimatedWaitSec)}
+        <span className="tabular-nums text-xs font-medium text-slate-700">
+          #{row.currentTicketCounter}
         </span>
       ),
     },
@@ -109,19 +207,62 @@ export function QueueManagementPage() {
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: 'Lifecycle & Edit',
       align: 'right',
-      render: (row) => (
-        <div className="flex justify-end gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => setQrModalQueue(row)}>
-            <QrCode className="h-3.5 w-3.5" />
-            QR
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => openEdit(row)}>
-            Edit
-          </Button>
-        </div>
-      ),
+      render: (row) => {
+        const busy = actionBusyId === row._id;
+        return (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {row.status === 'OPEN' && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleLifecycle(row, 'pause')}
+              >
+                <Pause className="h-3.5 w-3.5" />
+                Pause
+              </Button>
+            )}
+            {row.status === 'PAUSED' && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleLifecycle(row, 'resume')}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Resume
+              </Button>
+            )}
+            {row.status === 'CLOSED' && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleLifecycle(row, 'activate')}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Activate
+              </Button>
+            )}
+            {row.status !== 'CLOSED' && (
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleLifecycle(row, 'close')}
+              >
+                <PowerOff className="h-3.5 w-3.5" />
+                Close
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => openEditModal(row)}>
+              Edit
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -130,144 +271,122 @@ export function QueueManagementPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#0B162C]">
-            Queue &amp; QR Management
+            Queue Management
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Create service queues, adjust capacity limits, and rotate lobby QR tokens.
+            Create queues, configure default service durations, and control queue availability.
           </p>
         </div>
-        <Button variant="primary" onClick={openCreate}>
+        <Button variant="primary" onClick={openCreateModal} disabled={!selectedBusinessId}>
           <Plus className="h-4 w-4" />
           Create Queue
         </Button>
       </div>
 
       <Card>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectInput value={businessFilter} onChange={(e) => setBusinessFilter(e.target.value)}>
-            <option value="ALL">All Businesses</option>
-            {PLACEHOLDER_BUSINESSES.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </SelectInput>
+        <FormField label="Select Business Location" htmlFor="qm-biz-select">
           <SelectInput
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | QueueStatus)}
+            id="qm-biz-select"
+            value={selectedBusinessId}
+            disabled={businesses.length === 0}
+            onChange={(e) => void handleSelectBusiness(e.target.value)}
           >
-            <option value="ALL">All Statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="PAUSED">Paused</option>
-            <option value="CLOSED">Closed</option>
+            {businesses.length === 0 ? (
+              <option value="">No businesses found</option>
+            ) : (
+              businesses.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.address})
+                </option>
+              ))
+            )}
           </SelectInput>
-        </div>
+        </FormField>
       </Card>
 
-      <DataTable columns={columns} data={filtered} keyExtractor={(row) => row.id} />
+      <DataTable
+        columns={columns}
+        data={queues}
+        keyExtractor={(row) => row._id}
+        isLoading={loading}
+        error={error}
+        onRetry={() => void loadBusinessesAndQueues(selectedBusinessId)}
+        emptyTitle={
+          businesses.length === 0 ? 'Create a business first' : 'No queues for this business'
+        }
+        emptyDescription={
+          businesses.length === 0
+            ? 'You need at least one business before creating queues.'
+            : 'Create your first queue to configure service duration and status.'
+        }
+        emptyActionLabel={businesses.length > 0 ? 'Create Queue' : undefined}
+        onEmptyAction={businesses.length > 0 ? openCreateModal : undefined}
+      />
 
-      {/* Create / Edit Queue Modal */}
       <Modal
-        open={formModalOpen}
-        onClose={() => setFormModalOpen(false)}
-        title={editingQueue ? `Edit ${editingQueue.name}` : 'Create Service Queue'}
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingQueue ? `Edit ${editingQueue.name}` : 'Create Queue'}
         footer={
           <>
-            <Button variant="outline" onClick={() => setFormModalOpen(false)}>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="queue-form" variant="primary">
+            <Button type="submit" form="queue-form" variant="primary" loading={saving}>
               {editingQueue ? 'Save Queue' : 'Create Queue'}
             </Button>
           </>
         }
       >
-        <form id="queue-form" onSubmit={handleSave} className="space-y-4">
-          <FormField label="Business" htmlFor="q-biz">
-            <SelectInput
-              id="q-biz"
-              value={queueBusinessId}
-              onChange={(e) => setQueueBusinessId(e.target.value)}
-            >
-              {PLACEHOLDER_BUSINESSES.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </SelectInput>
-          </FormField>
+        <form id="queue-form" onSubmit={handleSaveQueue} className="space-y-4">
+          {formError && <p className="text-xs font-medium text-rose-600">{formError}</p>}
           <FormField label="Queue Name" htmlFor="q-name" required>
             <TextInput
               id="q-name"
               value={queueName}
               onChange={(e) => setQueueName(e.target.value)}
-              placeholder="e.g. General Outpatient Triage"
+              placeholder="e.g. General Triage"
+            />
+          </FormField>
+          <FormField label="Description" htmlFor="q-desc">
+            <TextArea
+              id="q-desc"
+              value={queueDescription}
+              onChange={(e) => setQueueDescription(e.target.value)}
+              placeholder="What visitors use this queue for..."
             />
           </FormField>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Ticket Prefix" htmlFor="q-prefix" required>
+            <FormField
+              label="Default Service Duration (sec)"
+              htmlFor="q-dur"
+              hint="10 to 14400 seconds (e.g. 300 = 5 min)"
+              required
+            >
               <TextInput
-                id="q-prefix"
-                maxLength={3}
-                value={queuePrefix}
-                onChange={(e) => setQueuePrefix(e.target.value.toUpperCase())}
-              />
-            </FormField>
-            <FormField label="Max Waiting Capacity" htmlFor="q-cap" required>
-              <TextInput
-                id="q-cap"
+                id="q-dur"
                 type="number"
-                min={5}
-                value={queueCapacity}
-                onChange={(e) => setQueueCapacity(e.target.value)}
+                min={10}
+                max={14400}
+                value={avgServiceSec}
+                onChange={(e) => setAvgServiceSec(e.target.value)}
               />
             </FormField>
+            {!editingQueue && (
+              <FormField label="Initial Status" htmlFor="q-status">
+                <SelectInput
+                  id="q-status"
+                  value={initialStatus}
+                  onChange={(e) => setInitialStatus(e.target.value as QueueStatus)}
+                >
+                  <option value="OPEN">OPEN</option>
+                  <option value="PAUSED">PAUSED</option>
+                  <option value="CLOSED">CLOSED</option>
+                </SelectInput>
+              </FormField>
+            )}
           </div>
         </form>
-      </Modal>
-
-      {/* QR Code Preview Modal */}
-      <Modal
-        open={Boolean(qrModalQueue)}
-        onClose={() => setQrModalQueue(null)}
-        title={qrModalQueue ? `Lobby QR — ${qrModalQueue.name}` : ''}
-        subtitle={qrModalQueue?.businessName}
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setQrModalQueue(null)}>
-              Close
-            </Button>
-            <Button
-              variant="navy"
-              onClick={() => {
-                if (!qrModalQueue) return;
-                showToast({
-                  title: 'QR Token Rotated (Preview)',
-                  message: `Previous token ${qrModalQueue.qrToken} would be invalidated immediately.`,
-                  tone: 'info',
-                });
-                setQrModalQueue(null);
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Rotate Token
-            </Button>
-          </>
-        }
-      >
-        {qrModalQueue && (
-          <div className="flex flex-col items-center py-2 text-center">
-            <QrCodePreview
-              value={qrModalQueue.qrToken}
-              size={188}
-              label={qrModalQueue.qrToken}
-            />
-            <p className="mt-4 text-xs text-slate-500">
-              Display at check-in kiosks or waiting room signage. Rotating invalidates older photos of the QR code.
-            </p>
-          </div>
-        )}
       </Modal>
     </div>
   );
