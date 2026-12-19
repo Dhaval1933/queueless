@@ -8,7 +8,7 @@ import {
   getRefreshCookieOptions,
   REFRESH_COOKIE_NAME,
 } from '../utils/jwt';
-import type { LoginInput, RegisterInput } from '../validations/auth.validation';
+import type { GoogleAuthInput, LoginInput, RegisterInput } from '../validations/auth.validation';
 
 export const register = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const result = await authService.register(req.body as RegisterInput);
@@ -34,6 +34,25 @@ export const login = asyncHandler(async (req: Request, res: Response): Promise<v
     user: result.user,
     accessToken: result.accessToken,
   });
+});
+
+export const googleAuth = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const result = await authService.authenticateWithGoogle(req.body as GoogleAuthInput);
+  res.cookie(
+    REFRESH_COOKIE_NAME,
+    result.refreshToken,
+    getRefreshCookieOptions(result.refreshMaxAgeMs)
+  );
+  const payload = {
+    user: result.user,
+    accessToken: result.accessToken,
+    isNewUser: result.isNewUser,
+  };
+  if (result.isNewUser) {
+    sendCreated(res, payload);
+    return;
+  }
+  sendSuccess(res, payload);
 });
 
 export const refresh = asyncHandler(async (req: Request, res: Response): Promise<void> => {

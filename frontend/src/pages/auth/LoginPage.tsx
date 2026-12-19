@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { AlertCircle, ArrowRight, LockKeyhole } from 'lucide-react';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { FormField, TextInput } from '../../components/ui/FormFields';
@@ -13,7 +14,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, isAuthenticated, user } = useAuth();
+  const { login, loginWithGoogle, isAuthenticated, user } = useAuth();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -52,6 +53,28 @@ export function LoginPage() {
       const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
       setErrorMessage(
         axiosErr.response?.data?.error?.message || 'Unable to sign in. Please verify your credentials.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const signedInUser = await loginWithGoogle({ credential });
+      showToast({
+        title: 'Signed in with Google',
+        message: `Welcome back, ${signedInUser.name}.`,
+        tone: 'success',
+      });
+      navigate(redirectFrom || getHomeRouteForRole(signedInUser.role), { replace: true });
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setErrorMessage(
+        axiosErr.response?.data?.error?.message ||
+          'Google sign-in failed. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -118,6 +141,21 @@ export function LoginPage() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            or
+          </span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <GoogleSignInButton
+          mode="signin"
+          disabled={submitting}
+          onCredential={handleGoogleCredential}
+          onError={(msg) => setErrorMessage(msg)}
+        />
 
         <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
           Don&apos;t have an account?{' '}

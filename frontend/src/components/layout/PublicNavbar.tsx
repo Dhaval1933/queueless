@@ -5,6 +5,7 @@ import { getHomeRouteForRole } from '../../context/AuthContext';
 import { useAuth } from '../../hooks/useAuth';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 export function PublicNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -57,6 +58,7 @@ export function PublicNavbar() {
         </nav>
 
         <div className="hidden items-center gap-2.5 lg:flex">
+          <ThemeToggle />
           {isAuthenticated && user ? (
             <>
               <Badge tone="info">{user.role}</Badge>
@@ -88,14 +90,17 @@ export function PublicNavbar() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-label="Toggle navigation menu"
-          className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label="Toggle navigation menu"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (

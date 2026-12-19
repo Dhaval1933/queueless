@@ -59,3 +59,5 @@ services:
         value: 1500
       - key: ML_CACHE_TTL_MS
         value: 10000
+      - key: GOOGLE_CLIENT_ID
+        sync: false

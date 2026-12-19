@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { NetworkDiagnosticsPill } from '../diagnostics/NetworkDiagnosticsBar';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import type { WorkspacePortal } from './Sidebar';
 
 interface WorkspaceNavbarProps {
@@ -116,6 +117,8 @@ export function WorkspaceNavbar({ portal, onOpenMobileSidebar }: WorkspaceNavbar
               </div>
             )}
           </div>
+
+          <ThemeToggle />
 
           <Button
             variant="ghost"

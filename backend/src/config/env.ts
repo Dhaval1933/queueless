@@ -60,6 +60,7 @@ export interface EnvConfig {
   mlInternalApiKey: string;
   mlRequestTimeoutMs: number;
   mlCacheTtlMs: number;
+  googleClientId: string;
 }
 
 const rawCorsOrigin = process.env.CORS_ORIGIN?.trim() || 'http://localhost:5173';
@@ -129,4 +130,5 @@ export const env: EnvConfig = {
     'ML_REQUEST_TIMEOUT_MS'
   ),
   mlCacheTtlMs: parsePositiveInt(process.env.ML_CACHE_TTL_MS, 10000, 'ML_CACHE_TTL_MS'),
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || '',
 };

@@ -3,6 +3,7 @@ import {
   adminAccessCheck,
   businessAccessCheck,
   getCurrentUser,
+  googleAuth,
   login,
   logout,
   refresh,
@@ -13,12 +14,13 @@ import { authorizeBusinessAccess } from '../middleware/authorizeBusiness';
 import { authorizeRoles } from '../middleware/authorizeRole';
 import { authRateLimiter, refreshRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validate';
-import { loginSchema, registerSchema } from '../validations/auth.validation';
+import { googleAuthSchema, loginSchema, registerSchema } from '../validations/auth.validation';
 
 const router = Router();
 
 router.post('/register', authRateLimiter, validateRequest({ body: registerSchema }), register);
 router.post('/login', authRateLimiter, validateRequest({ body: loginSchema }), login);
+router.post('/google', authRateLimiter, validateRequest({ body: googleAuthSchema }), googleAuth);
 router.post('/refresh', refreshRateLimiter, refresh);
 router.post('/logout', logout);
 router.get('/me', authenticate, getCurrentUser);

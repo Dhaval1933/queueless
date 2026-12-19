@@ -2,6 +2,7 @@ import { apiClient } from './apiClient';
 import type {
   AuthProfileResponse,
   AuthSessionResponse,
+  GoogleAuthInput,
   LoginInput,
   RegisterInput,
 } from '../types/auth';
@@ -14,6 +15,11 @@ export const authApi = {
 
   login: async (payload: LoginInput) => {
     const response = await apiClient.post<AuthSessionResponse>('/auth/login', payload);
+    return response.data.data;
+  },
+
+  googleAuth: async (payload: GoogleAuthInput) => {
+    const response = await apiClient.post<AuthSessionResponse>('/auth/google', payload);
     return response.data.data;
   },
 

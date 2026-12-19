@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { AlertCircle, ArrowRight, UserPlus } from 'lucide-react';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { FormField, SelectInput, TextInput } from '../../components/ui/FormFields';
@@ -13,7 +14,7 @@ import type { UserRole } from '../../types/auth';
 export function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { register, isAuthenticated, user } = useAuth();
+  const { register, loginWithGoogle, isAuthenticated, user } = useAuth();
   const { showToast } = useToast();
 
   const [name, setName] = useState('');
@@ -71,6 +72,28 @@ export function RegisterPage() {
       const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
       setErrorMessage(
         axiosErr.response?.data?.error?.message || 'Registration failed. Please check your details.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const signedInUser = await loginWithGoogle({ credential, role });
+      showToast({
+        title: 'Signed in with Google',
+        message: `Welcome, ${signedInUser.name} (${signedInUser.role}).`,
+        tone: 'success',
+      });
+      navigate(redirectFrom || getHomeRouteForRole(signedInUser.role), { replace: true });
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ error?: { message?: string } }>;
+      setErrorMessage(
+        axiosErr.response?.data?.error?.message ||
+          'Google sign-up failed. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -168,6 +191,26 @@ export function RegisterPage() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            or
+          </span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <p className="mb-2.5 text-center text-[11px] text-slate-500">
+          Your selected role (<span className="font-semibold text-slate-700">{role}</span>) applies
+          to new Google accounts.
+        </p>
+
+        <GoogleSignInButton
+          mode="signup"
+          disabled={submitting}
+          onCredential={handleGoogleCredential}
+          onError={(msg) => setErrorMessage(msg)}
+        />
 
         <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
           Already registered?{' '}

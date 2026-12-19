@@ -13,6 +13,7 @@ import { authApi } from '../services/authApi';
 import type {
   AuthMemberships,
   AuthUser,
+  GoogleAuthInput,
   LoginInput,
   RegisterInput,
   UserRole,
@@ -24,6 +25,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (input: LoginInput) => Promise<AuthUser>;
+  loginWithGoogle: (input: GoogleAuthInput) => Promise<AuthUser>;
   register: (input: RegisterInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -116,6 +118,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadMemberships]
   );
 
+  const loginWithGoogle = useCallback(
+    async (input: GoogleAuthInput): Promise<AuthUser> => {
+      const session = await authApi.googleAuth(input);
+      setAccessToken(session.accessToken);
+      setUser(session.user);
+      await loadMemberships();
+      return session.user;
+    },
+    [loadMemberships]
+  );
+
   const register = useCallback(
     async (input: RegisterInput): Promise<AuthUser> => {
       const session = await authApi.register(input);
@@ -145,11 +158,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(user),
       isLoading,
       login,
+      loginWithGoogle,
       register,
       logout,
       refreshProfile: loadMemberships,
     }),
-    [user, memberships, isLoading, login, register, logout, loadMemberships]
+    [user, memberships, isLoading, login, loginWithGoogle, register, logout, loadMemberships]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

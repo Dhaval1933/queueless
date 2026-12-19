@@ -1,11 +1,16 @@
 import { Schema, model, type Document, type Model } from 'mongoose';
 import { USER_ROLES, type UserRole } from '../constants/enums';
 
+export type AuthProvider = 'local' | 'google';
+
 export interface IUser {
   name: string;
   email: string;
-  password: string;
+  password?: string;
   role: UserRole;
+  authProvider: AuthProvider;
+  googleId?: string | null;
+  avatarUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,7 +38,9 @@ const userSchema = new Schema<UserDocument>(
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
+      required: function (this: UserDocument) {
+        return this.authProvider !== 'google';
+      },
       minlength: [8, 'Password must be at least 8 characters'],
       select: false,
     },
@@ -45,6 +52,25 @@ const userSchema = new Schema<UserDocument>(
       },
       default: 'CUSTOMER',
       required: true,
+    },
+    authProvider: {
+      type: String,
+      enum: {
+        values: ['local', 'google'],
+        message: 'Invalid auth provider: {VALUE}',
+      },
+      default: 'local',
+      required: true,
+    },
+    googleId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      default: null,
     },
   },
   {
@@ -60,5 +86,13 @@ const userSchema = new Schema<UserDocument>(
 );
 
 userSchema.index({ role: 1 }, { name: 'idx_user_role' });
+userSchema.index(
+  { googleId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { googleId: { $type: 'string' } },
+    name: 'uniq_user_google_id',
+  }
+);
 
 export const User: Model<UserDocument> = model<UserDocument>('User', userSchema);

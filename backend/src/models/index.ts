@@ -1,4 +1,4 @@
-import { User, type IUser, type UserDocument } from './user.model';
+import { User, type AuthProvider, type IUser, type UserDocument } from './user.model';
 import {
   Business,
   type IBusiness,
@@ -34,6 +34,7 @@ export {
   QueueEvent,
   ServiceHistory,
   RefreshToken,
+  type AuthProvider,
   type IUser,
   type UserDocument,
   type IBusiness,

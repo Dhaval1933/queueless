@@ -5,6 +5,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  authProvider?: 'local' | 'google';
+  avatarUrl?: string | null;
   createdAt: string;
 }
 
@@ -42,4 +44,9 @@ export interface RegisterInput {
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export interface GoogleAuthInput {
+  credential: string;
+  role?: UserRole;
 }

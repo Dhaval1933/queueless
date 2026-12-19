@@ -8,9 +8,11 @@ import {
 } from '../components/diagnostics/NetworkDiagnosticsBar';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout';
 import { ErrorState } from '../components/ui/ErrorState';
+import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { ToastProvider } from '../components/ui/ToastProvider';
 import { AuthContext, type AuthContextValue } from '../context/AuthContext';
 import { SocketContext, type SocketContextValue } from '../context/SocketContext';
+import { THEME_STORAGE_KEY, ThemeProvider } from '../context/ThemeContext';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { DigitalTicketPage } from '../pages/customer/DigitalTicketPage';
@@ -36,6 +38,7 @@ function makeAuthContext(overrides: Partial<AuthContextValue> = {}): AuthContext
     isAuthenticated: true,
     isLoading: false,
     login: vi.fn().mockResolvedValue(defaultUser),
+    loginWithGoogle: vi.fn().mockResolvedValue(defaultUser),
     register: vi.fn().mockResolvedValue(defaultUser),
     logout: vi.fn().mockResolvedValue(undefined),
     refreshProfile: vi.fn().mockResolvedValue(undefined),
@@ -483,5 +486,79 @@ describe('QueueLess Frontend Stage 12 Verification Suite', () => {
 
     await user.click(screen.getByRole('button', { name: /Retry Connection/i }));
     expect(reconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('8. Dark mode toggle updates documentElement .dark class and persists in localStorage', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    document.documentElement.classList.remove('dark');
+
+    const { unmount } = render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: /Switch to dark mode/i });
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    await user.click(toggleBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(screen.getByRole('button', { name: /Switch to light mode/i })).toBeInTheDocument();
+
+    // Unmount and remount to verify persistence restores dark mode
+    unmount();
+    document.documentElement.classList.remove('dark');
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    await user.click(screen.getByRole('button', { name: /Switch to light mode/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('9. LoginPage and RegisterPage render Google OAuth controls cleanly', () => {
+    const unauthCtx = makeAuthContext({ user: null, isAuthenticated: false });
+
+    const { unmount } = render(
+      <ThemeProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/login']}>
+            <AuthContext.Provider value={unauthCtx}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
+            </AuthContext.Provider>
+          </MemoryRouter>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('google-signin-section')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    unmount();
+
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/register']}>
+            <AuthContext.Provider value={unauthCtx}>
+              <Routes>
+                <Route path="/register" element={<RegisterPage />} />
+              </Routes>
+            </AuthContext.Provider>
+          </MemoryRouter>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('google-signin-section')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sign up with Google/i })).toBeInTheDocument();
   });
 });

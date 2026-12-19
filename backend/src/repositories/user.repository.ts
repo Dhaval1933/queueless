@@ -20,4 +20,8 @@ export class UserRepository extends BaseRepository<UserDocument> {
       .select('+password')
       .exec();
   }
+
+  async findByGoogleId(googleId: string, session?: ClientSession): Promise<UserDocument | null> {
+    return this.model.findOne({ googleId: googleId.trim() }, null, { session }).exec();
+  }
 }

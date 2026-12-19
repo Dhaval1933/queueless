@@ -5,6 +5,7 @@ import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -30,10 +31,11 @@ import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
 
 export function App() {
   return (
-    <ToastProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <SocketProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <SocketProvider>
             <Routes>
             {/* Public Routes */}
             <Route element={<PublicLayout />}>
@@ -86,10 +88,11 @@ export function App() {
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
-          </SocketProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </ToastProvider>
+            </SocketProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
 

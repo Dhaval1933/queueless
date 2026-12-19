@@ -28,5 +28,11 @@ export const loginSchema = z.object({
     .max(72, 'Password cannot exceed 72 characters'),
 });
 
+export const googleAuthSchema = z.object({
+  credential: z.string().trim().min(20, 'Valid Google ID token credential is required'),
+  role: z.enum(USER_ROLES).optional(),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;
